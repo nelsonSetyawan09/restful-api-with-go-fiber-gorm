@@ -1,13 +1,20 @@
 package routes
 
-import "github.com/gofiber/fiber/v3"
+import (
+	"go-fiber-gorm/handler"
 
-func NewRoutes(r *fiber.App) {
+	"github.com/gofiber/fiber/v3"
+	"gorm.io/gorm"
+)
+
+func NewRoutes(r *fiber.App, db *gorm.DB) {
 	r.Get("/", func(c fiber.Ctx) error {
 		return c.SendString("Hello, World!")
 	})
 
-	r.Get("/api/users/:id<int>", func(c fiber.Ctx) error {
-		return c.JSON(fiber.Map{"id": c.Params("id"), "name": "Alice"})
-	})
+	r.Get("/api/users", handler.UserHandler(db))
+
+	r.Post("/api/user", handler.UserHandlerCreate(db))
+
+	r.Get("api/user/:id<any>", handler.UserHandlerFindByID(db))
 }
