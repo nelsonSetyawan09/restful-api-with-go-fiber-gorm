@@ -6,6 +6,7 @@ import (
 	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/models/req"
 	"strconv"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
@@ -26,9 +27,52 @@ func parseUserID(c fiber.Ctx) (uint, error) {
 // GET /api/users
 func UserControllerShow(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		var users []entity.User
 
-		err := db.Find(&users).Error
+		// Ambil pagination dari query parameter
+		pagination, err := helpers.GetPagination(c)
+		if err != nil {
+			return err
+		}
+
+		// Ambil search dari query parameter
+		search := strings.TrimSpace(c.Query("search"))
+
+		// Query dasar
+		query := db.Model(&entity.User{})
+
+		// Terapkan search jika parameter search tidak kosong
+		if search != "" {
+			keyword := "%" + search + "%"
+
+			query = query.Where(
+				"name LIKE ? OR email LIKE ? OR phone LIKE ?",
+				keyword,
+				keyword,
+				keyword,
+			)
+		}
+
+		var users []entity.User
+		var total int64
+
+		// Hitung total users berdasarkan search
+		err = query.Count(&total).Error
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+				"message": "Failed to count users",
+			})
+		}
+
+		// Hitung total halaman
+		pagination.SetTotal(total)
+
+		// Ambil data users berdasarkan pagination
+		err = query.
+			Limit(pagination.Limit).
+			Offset(pagination.GetOffset()).
+			Order("id ASC").
+			Find(&users).Error
+
 		if err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 				"message": "Failed to retrieve users",
@@ -36,7 +80,9 @@ func UserControllerShow(db *gorm.DB) fiber.Handler {
 		}
 
 		return c.Status(fiber.StatusOK).JSON(fiber.Map{
-			"data": users,
+			"message": "success get all users",
+			"data":    users,
+			"meta":    pagination,
 		})
 	}
 }
