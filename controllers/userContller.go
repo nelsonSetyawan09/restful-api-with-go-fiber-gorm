@@ -2,17 +2,28 @@ package controllers
 
 import (
 	"errors"
+	"go-fiber-gorm/helpers"
 	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/models/req"
 	"strconv"
 
-	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
 )
 
-var validate = validator.New()
+// Helper untuk mengambil ID dari URL
+func parseUserID(c fiber.Ctx) (uint, error) {
+	id := c.Params("id")
 
+	userID, err := strconv.ParseUint(id, 10, 32)
+	if err != nil || userID == 0 {
+		return 0, errors.New("Invalid user ID")
+	}
+
+	return uint(userID), nil
+}
+
+// GET /api/users
 func UserControllerShow(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		var users []entity.User
@@ -24,52 +35,62 @@ func UserControllerShow(db *gorm.DB) fiber.Handler {
 			})
 		}
 
-		return c.JSON(fiber.Map{
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{
 			"data": users,
 		})
 	}
 }
 
+// GET /api/users/:id
+func UserControllerFindByID(db *gorm.DB) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		userID, err := parseUserID(c)
+		if err != nil {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"message": err.Error(),
+			})
+		}
+
+		user, err := helpers.FindUserByID(db, userID)
+
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+				"message": "User not found",
+			})
+		}
+
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+				"message": "Internal server error",
+			})
+		}
+
+		return c.Status(fiber.StatusOK).JSON(user)
+	}
+}
+
+// POST /api/users
 func UserControllerCreate(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		user := new(req.UserReq)
 
+		// Bind request body
 		if err := c.Bind().Body(user); err != nil {
-			return c.Status(400).JSON(fiber.Map{
-				"error": err.Error(),
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"message": "Invalid request body",
 			})
 		}
 
 		// Validation
-		if err := validate.Struct(user); err != nil {
-			var validationErrors validator.ValidationErrors
+		messages := helpers.ValidateRequest(user)
 
-			if errors.As(err, &validationErrors) {
-				messages := make(map[string]string)
-
-				for _, field := range validationErrors {
-					switch field.Tag() {
-					case "required":
-						messages[field.Field()] = field.Field() + " is required"
-					case "email":
-						messages[field.Field()] = "Invalid email format"
-					case "min":
-						messages[field.Field()] = field.Field() + " is too short"
-					case "max":
-						messages[field.Field()] = field.Field() + " is too long"
-					}
-				}
-
-				return c.Status(400).JSON(fiber.Map{
-					"errors": messages,
-				})
-			}
-
-			return c.Status(400).JSON(fiber.Map{
-				"error": err.Error(),
+		if messages != nil {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"errors": messages,
 			})
 		}
 
+		// Create new user
 		newUser := entity.User{
 			Name:    user.Name,
 			Email:   user.Email,
@@ -78,142 +99,136 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 		}
 
 		if err := db.Create(&newUser).Error; err != nil {
-			return c.Status(500).JSON(fiber.Map{
-				"error": err.Error(),
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+				"message": "Failed to create user",
 			})
 		}
 
-		return c.Status(201).JSON(fiber.Map{
+		return c.Status(fiber.StatusCreated).JSON(fiber.Map{
 			"message": "User created successfully",
 			"data":    newUser,
 		})
 	}
 }
 
-func UserControllerFindByID(db *gorm.DB) fiber.Handler {
-	return func(c fiber.Ctx) error {
-
-		// Ambil ID dari URL
-		id := c.Params("id")
-
-		// Konversi ID menjadi uint
-		userID, err := strconv.ParseUint(id, 10, 32)
-		if err != nil {
-			return c.Status(400).JSON(fiber.Map{
-				"message": "Invalid user ID",
-			})
-		}
-
-		var user entity.User
-
-		// Cari user berdasarkan ID
-		result := db.First(&user, userID)
-
-		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-			return c.Status(404).JSON(fiber.Map{
-				"message": "User not found",
-			})
-		}
-
-		if result.Error != nil {
-			return c.Status(500).JSON(fiber.Map{
-				"message": "Internal server error",
-			})
-		}
-
-		return c.Status(200).JSON(user)
-	}
-}
-
+// PUT /api/users/:id
 func UserControllerEdit(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
-
-		// Ambil ID dari URL
-		id := c.Params("id")
-
-		// Konversi ID menjadi uint
-		userID, err := strconv.ParseUint(id, 10, 32)
+		userID, err := parseUserID(c)
 		if err != nil {
-			return c.Status(400).JSON(fiber.Map{
-				"message": "Invalid user ID",
-			})
-		}
-
-		var user entity.User
-
-		// Cari user berdasarkan ID
-		result := db.First(&user, userID)
-
-		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-			return c.Status(404).JSON(fiber.Map{
-				"message": "User not found",
-			})
-		}
-
-		if result.Error != nil {
-			return c.Status(500).JSON(fiber.Map{
-				"message": "Internal server error",
-			})
-		}
-
-		// Ambil data dari request body
-		reqUser := &req.UserReq{}
-
-		if err := c.Bind().Body(reqUser); err != nil {
-			return c.Status(400).JSON(fiber.Map{
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"message": err.Error(),
 			})
 		}
 
-		// Jalankan validasi
-		if err := validate.Struct(reqUser); err != nil {
-			var validationErrors validator.ValidationErrors
+		// Find existing user
+		user, err := helpers.FindUserByID(db, userID)
 
-			if errors.As(err, &validationErrors) {
-				messages := make(map[string]string)
-
-				for _, field := range validationErrors {
-					switch field.Tag() {
-					case "required":
-						messages[field.Field()] = field.Field() + " is required"
-					case "email":
-						messages[field.Field()] = "Invalid email format"
-					case "min":
-						messages[field.Field()] = field.Field() + " is too short"
-					case "max":
-						messages[field.Field()] = field.Field() + " is too long"
-					}
-				}
-
-				return c.Status(400).JSON(fiber.Map{
-					"errors": messages,
-				})
-			}
-
-			return c.Status(400).JSON(fiber.Map{
-				"error": err.Error(),
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+				"message": "User not found",
 			})
 		}
 
-		// edit user
-		updates := map[string]interface{}{
-			"name":    reqUser.Name,
-			"email":   reqUser.Email,
-			"address": reqUser.Address,
-			"phone":   reqUser.Phone,
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+				"message": "Internal server error",
+			})
 		}
 
-		result = db.Model(&user).Updates(updates)
+		// Bind request body
+		reqUser := new(req.UserUpdateReq)
+
+		if err := c.Bind().Body(reqUser); err != nil {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"message": "Invalid request body",
+			})
+		}
+
+		// Validation
+		messages := helpers.ValidateRequest(reqUser)
+
+		if messages != nil {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"errors": messages,
+			})
+		}
+
+		// Prepare update data
+		updates := map[string]interface{}{}
+
+		if reqUser.Name != nil && *reqUser.Name != "" {
+			updates["name"] = *reqUser.Name
+		}
+
+		if reqUser.Email != nil && *reqUser.Email != "" {
+			updates["email"] = *reqUser.Email
+		}
+
+		if reqUser.Address != nil {
+			updates["address"] = *reqUser.Address
+		}
+
+		if reqUser.Phone != nil {
+			updates["phone"] = *reqUser.Phone
+		}
+
+		if len(updates) == 0 {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"message": "No fields to update",
+			})
+		}
+
+		// Update user
+		result := db.Model(user).Updates(updates)
 
 		if result.Error != nil {
-			return c.Status(500).JSON(fiber.Map{
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 				"message": "Failed to update user",
 			})
 		}
 
-		return c.Status(200).JSON(fiber.Map{
+		// Retrieve updated user
+		if err := db.First(user, userID).Error; err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+				"message": "Failed to retrieve updated user",
+			})
+		}
+
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{
 			"message": "User updated successfully",
-			"data":    updates,
+			"data":    user,
+		})
+	}
+}
+
+// DELETE /api/users/:id
+func UserControllerDeleteByID(db *gorm.DB) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		userID, err := parseUserID(c)
+		if err != nil {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"message": err.Error(),
+			})
+		}
+
+		// Delete user
+		result := db.Delete(&entity.User{}, userID)
+
+		if result.Error != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+				"message": "Failed to delete user",
+			})
+		}
+
+		if result.RowsAffected == 0 {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+				"message": "User not found",
+			})
+		}
+
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{
+			"message": "User deleted successfully",
 		})
 	}
 }

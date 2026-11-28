@@ -6,3 +6,10 @@ type UserReq struct {
 	Address string `json:"address" validate:"required"`
 	Phone   string `json:"phone" validate:"required,min=9,max=15"`
 }
+
+type UserUpdateReq struct {
+	Name    *string `json:"name" validate:"omitempty,min=3,max=100"`
+	Email   *string `json:"email" validate:"omitempty,email"`
+	Address *string `json:"address" validate:"omitempty"`
+	Phone   *string `json:"phone" validate:"omitempty"`
+}

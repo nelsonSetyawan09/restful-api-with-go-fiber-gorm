@@ -14,9 +14,11 @@ func NewRoutes(r *fiber.App, db *gorm.DB) {
 
 	r.Get("/api/users", controllers.UserControllerShow(db))
 
-	r.Post("/api/user", controllers.UserControllerCreate(db))
+	r.Post("/api/users/create", controllers.UserControllerCreate(db))
 
-	r.Get("api/user/:id<any>", controllers.UserControllerFindByID(db))
+	r.Get("api/users/:id<any>", controllers.UserControllerFindByID(db))
 
-	r.Put("api/user/:id<any>", controllers.UserControllerEdit(db))
+	r.Patch("api/users/:id<any>", controllers.UserControllerEdit(db))
+
+	r.Delete("api/users/:id<any>", controllers.UserControllerDeleteByID(db))
 }
