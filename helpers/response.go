@@ -1,6 +1,10 @@
 package helpers
 
-import "github.com/gofiber/fiber/v3"
+import (
+	"log"
+
+	"github.com/gofiber/fiber/v3"
+)
 
 type APIResponse struct {
 	Message string      `json:"message"`
@@ -12,4 +16,13 @@ type APIResponse struct {
 
 func SendResponse(c fiber.Ctx, response APIResponse) error {
 	return c.Status(response.Status).JSON(response)
+}
+
+func SendInternalError(c fiber.Ctx, message string, err error) error {
+	log.Println(message, err)
+
+	return SendResponse(c, APIResponse{
+		Message: "Internal server error",
+		Status:  fiber.StatusInternalServerError,
+	})
 }

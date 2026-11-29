@@ -18,7 +18,7 @@ func parseUserID(c fiber.Ctx) (uint, error) {
 
 	userID, err := strconv.ParseUint(id, 10, 32)
 	if err != nil || userID == 0 {
-		return 0, errors.New("Invalid user ID")
+		return 0, errors.New("invalid user ID")
 	}
 
 	return uint(userID), nil
@@ -58,10 +58,7 @@ func UserControllerShow(db *gorm.DB) fiber.Handler {
 		// Hitung total users berdasarkan search
 		err = query.Count(&total).Error
 		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Failed to count users",
-				Status:  fiber.StatusInternalServerError,
-			})
+			return helpers.SendInternalError(c, "Failed to count users:", err)
 		}
 
 		// Hitung total halaman
@@ -119,10 +116,7 @@ func UserControllerFindByID(db *gorm.DB) fiber.Handler {
 		}
 
 		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Internal server error",
-				Status:  fiber.StatusInternalServerError,
-			})
+			return helpers.SendInternalError(c, "Failed to retrieve users", err)
 		}
 
 		return helpers.SendResponse(c, helpers.APIResponse{
@@ -142,7 +136,7 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 		// Bind request body
 		if err := c.Bind().Body(user); err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Invalid request body",
+				Message: "invalid request body",
 				Status:  fiber.StatusBadRequest,
 			})
 		}
@@ -167,10 +161,15 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 		}
 
 		if err := db.Create(&newUser).Error; err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Failed to create user",
-				Status:  fiber.StatusInternalServerError,
-			})
+
+			if errors.Is(err, gorm.ErrDuplicatedKey) {
+				return helpers.SendResponse(c, helpers.APIResponse{
+					Message: "Email or phone already exists",
+					Status:  fiber.StatusConflict,
+				})
+			}
+
+			return helpers.SendInternalError(c, "Failed to create user:", err)
 		}
 
 		return helpers.SendResponse(c, helpers.APIResponse{
@@ -204,10 +203,7 @@ func UserControllerEdit(db *gorm.DB) fiber.Handler {
 		}
 
 		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Internal server error",
-				Status:  fiber.StatusInternalServerError,
-			})
+			return helpers.SendInternalError(c, "Failed to retrieve users", err)
 		}
 
 		// Bind request body
@@ -215,7 +211,7 @@ func UserControllerEdit(db *gorm.DB) fiber.Handler {
 
 		if err := c.Bind().Body(reqUser); err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Invalid request body",
+				Message: "invalid request body",
 				Status:  fiber.StatusBadRequest,
 			})
 		}
@@ -249,6 +245,7 @@ func UserControllerEdit(db *gorm.DB) fiber.Handler {
 		if reqUser.Phone != nil && strings.TrimSpace(*reqUser.Phone) != "" {
 			updates["phone"] = strings.TrimSpace(*reqUser.Phone)
 		}
+
 		if len(updates) == 0 {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "No fields to update",
@@ -260,18 +257,19 @@ func UserControllerEdit(db *gorm.DB) fiber.Handler {
 		result := db.Model(user).Updates(updates)
 
 		if result.Error != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Failed to update user",
-				Status:  fiber.StatusInternalServerError,
-			})
+			if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
+				return helpers.SendResponse(c, helpers.APIResponse{
+					Message: "Email or phone already exists",
+					Status:  fiber.StatusConflict,
+				})
+			}
+
+			return helpers.SendInternalError(c, "Failed to update user:", err)
 		}
 
 		// Retrieve updated user
 		if err := db.First(user, userID).Error; err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Failed to retrieve updated user",
-				Status:  fiber.StatusInternalServerError,
-			})
+			return helpers.SendInternalError(c, "Failed to retrieve updated user:", err)
 		}
 
 		return helpers.SendResponse(c, helpers.APIResponse{
@@ -298,10 +296,7 @@ func UserControllerDeleteByID(db *gorm.DB) fiber.Handler {
 		result := db.Delete(&entity.User{}, userID)
 
 		if result.Error != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Failed to delete user",
-				Status:  fiber.StatusInternalServerError,
-			})
+			return helpers.SendInternalError(c, "Failed to delete user:", err)
 		}
 
 		if result.RowsAffected == 0 {
