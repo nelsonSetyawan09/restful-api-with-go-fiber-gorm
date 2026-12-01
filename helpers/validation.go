@@ -33,6 +33,9 @@ func ValidateRequest(data interface{}) map[string]string {
 			messages[field.Field()] = field.Field() + " is too short"
 		case "max":
 			messages[field.Field()] = field.Field() + " is too long"
+		default:
+			messages[field.Field()] = "Invalid " + field.Field()
+
 		}
 	}
 

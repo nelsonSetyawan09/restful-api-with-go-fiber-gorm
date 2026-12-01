@@ -2,6 +2,7 @@ package main
 
 import (
 	"go-fiber-gorm/database"
+	"go-fiber-gorm/database/migration"
 	"go-fiber-gorm/routes"
 	"log"
 
@@ -14,9 +15,9 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// if err := migration.RunMigration(db); err != nil {
-	// 	log.Fatal(err)
-	// }
+	if err := migration.RunMigration(db); err != nil {
+		log.Fatal(err)
+	}
 
 	log.Println("Database connected successfully:", db.Name())
 

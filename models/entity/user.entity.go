@@ -7,12 +7,13 @@ import (
 )
 
 type User struct {
-	Name      string         `json:"name"`
-	Email     string         `json:"email"`
-	Address   string         `json:"address"`
-	Phone     string         `json:"phone"`
 	ID        uint           `json:"id" gorm:"primaryKey"`
+	Name      string         `json:"name" gorm:"type:varchar(255)"`
+	Email     string         `json:"email" gorm:"type:varchar(255);uniqueIndex;not null"`
+	Phone     string         `json:"phone" gorm:"type:varchar(20);uniqueIndex"`
+	Password  string         `json:"-" gorm:"type:varchar(255);not null"`
+	Role      string         `json:"role" gorm:"type:varchar(50);default:user"`
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
-	DeletedAt gorm.DeletedAt `json:"deleted_at" gorm:"index"`
+	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
 }

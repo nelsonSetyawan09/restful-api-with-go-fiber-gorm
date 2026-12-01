@@ -1,18 +1,19 @@
 
 #### get users
-GET http://localhost:8080/api/users?sort_by=name&sort_order=desc
+GET http://localhost:8080/api/users
 Content-Type: application/json
 
 
 ### create user
-POST http://localhost:8080/api/users/create
+POST http://localhost:8080/api/users
 Content-Type: application/json
 
 {
-    "name": "",
+    "name": "nelson",
     "email": "nelson@gmail.com",
     "address": "Makassar",
-    "phone": "08123456789"
+    "phone": "08123456789",
+    "password": "qwerqwer"
 }
 
 ### find by id
@@ -21,7 +22,7 @@ Content-Type: application/json
 
 
 ### Update User
-PATCH  http://localhost:8080/api/users/4
+PATCH  http://localhost:8080/api/users/1
 Content-Type: application/json
 
 {

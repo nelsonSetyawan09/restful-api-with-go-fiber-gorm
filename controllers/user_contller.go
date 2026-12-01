@@ -136,10 +136,16 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 		// Bind request body
 		if err := c.Bind().Body(user); err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "invalid request body",
+				Message: "Invalid request body",
 				Status:  fiber.StatusBadRequest,
 			})
 		}
+
+		// Normalize input
+		user.Name = strings.TrimSpace(user.Name)
+		user.Email = strings.ToLower(strings.TrimSpace(user.Email))
+		user.Phone = strings.TrimSpace(user.Phone)
+		user.Role = strings.ToLower(strings.TrimSpace(user.Role))
 
 		// Validation
 		messages := helpers.ValidateRequest(user)
@@ -147,24 +153,31 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 		if messages != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Validation failed",
-				Status:  fiber.StatusBadRequest,
+				Status:  fiber.StatusUnprocessableEntity,
 				Errors:  messages,
 			})
 		}
 
+		// Hash password
+		hashedPassword, err := helpers.HashPassword(user.Password)
+		if err != nil {
+			return helpers.SendInternalError(c, "Failed to hash password:", err)
+		}
+
 		// Create new user
 		newUser := entity.User{
-			Name:    user.Name,
-			Email:   user.Email,
-			Address: user.Address,
-			Phone:   user.Phone,
+			Name:     user.Name,
+			Email:    user.Email,
+			Password: hashedPassword,
+			Role:     "user",
+			Phone:    user.Phone,
 		}
 
 		if err := db.Create(&newUser).Error; err != nil {
 
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
 				return helpers.SendResponse(c, helpers.APIResponse{
-					Message: "Email or phone already exists",
+					Message: "Email already exists",
 					Status:  fiber.StatusConflict,
 				})
 			}
@@ -172,10 +185,18 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 			return helpers.SendInternalError(c, "Failed to create user:", err)
 		}
 
+		// Return safe user data
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Message: "User created successfully",
 			Status:  fiber.StatusCreated,
-			Data:    newUser,
+			Data: fiber.Map{
+				"id":         newUser.ID,
+				"name":       newUser.Name,
+				"email":      newUser.Email,
+				"phone":      newUser.Phone,
+				"role":       newUser.Role,
+				"created_at": newUser.CreatedAt,
+			},
 		})
 	}
 }
