@@ -2,23 +2,32 @@ package routes
 
 import (
 	"go-fiber-gorm/controllers"
+	"go-fiber-gorm/middleware"
 
 	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
 )
 
 func NewRoutes(r *fiber.App, db *gorm.DB) {
-	r.Get("/", func(c fiber.Ctx) error {
-		return c.SendString("Hello, World!")
-	})
+	api := r.Group("/api")
 
-	r.Get("/api/users", controllers.UserControllerShow(db))
+	// Authentication (Public)
+	auth := api.Group("/auth")
+	auth.Post("/register", controllers.RegisterController(db))
+	auth.Post("/login", controllers.LoginController(db))
 
-	r.Post("/api/users/create", controllers.UserControllerCreate(db))
+	// Semua route yang membutuhkan login
+	protected := api.Group("/", middleware.AuthMiddleware())
 
-	r.Get("api/users/:id<any>", controllers.UserControllerFindByID(db))
+	protected.Post("/auth/logout", controllers.LogoutController)
+	protected.Get("/auth/me", controllers.MeController(db))
 
-	r.Patch("api/users/:id<any>", controllers.UserControllerEdit(db))
+	// User Management (Khusus Admin)
+	adminUsers := protected.Group("/users", middleware.AdminMiddleware())
 
-	r.Delete("api/users/:id<any>", controllers.UserControllerDeleteByID(db))
+	adminUsers.Get("/", controllers.UserControllerShow(db))
+	adminUsers.Post("/", controllers.UserControllerCreate(db))
+	adminUsers.Get("/:id<any>", controllers.UserControllerFindByID(db))
+	adminUsers.Patch("/:id<any>", controllers.UserControllerEdit(db))
+	adminUsers.Delete("/:id<any>", controllers.UserControllerDeleteByID(db))
 }

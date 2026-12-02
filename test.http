@@ -1,23 +1,27 @@
 
 #### get users
-GET http://localhost:8080/api/users?sort_by=name&sort_order=desc
+GET http://localhost:8080/api/users
 Content-Type: application/json
 
 
-### create user
-POST http://localhost:8080/api/users/create
+### create user (admin buat user)
+POST http://localhost:8080/api/users
 Content-Type: application/json
 
 {
-    "name": "",
+    "name": "nelson",
     "email": "nelson@gmail.com",
     "address": "Makassar",
-    "phone": "08123456789"
+    "phone": "08534242767",
+    "password": "admin",
+    "role": "admin"
 }
 
 ### find by id
-GET http://localhost:8080/api/users/4
+GET http://localhost:8080/api/users/1
 Content-Type: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjo0LCJlbWFpbCI6ImFkbWluQGdtYWlsLmNvbSIsInJvbGUiOiJhZG1pbiIsInN1YiI6IjQiLCJleHAiOjE3OTYyNjE3NjMsIm5iZiI6MTc5NjE3NTM2MywiaWF0IjoxNzk2MTc1MzYzfQ.HpIBxwO3ZizTQMBZBpGyVGY9amyrNNkZAPFDLRoP7tg
+
 
 
 ### Update User
@@ -25,10 +29,39 @@ PATCH  http://localhost:8080/api/users/4
 Content-Type: application/json
 
 {
-    "email": "new@gmail4.com",
-    "phone": "24663636368"
+    "phone":""
 }
 
 ### delete User
-DELETE http://localhost:8080/api/users/10
+DELETE http://localhost:8080/api/users/1
 Content-Type: application/json
+
+
+
+
+##############################################
+# auth
+##############################################
+
+### register
+POST http://localhost:8080/api/auth/register
+Content-Type: application/json
+
+{
+    "name": "admin",
+    "email": "admin@gmail.com",
+    "password": "admin_admin",
+    "address": "Makassar",
+    "phone": "085342427998"
+}
+
+### login 
+POST  http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{
+    "email": "admin@gmail.com",
+    "password": "admin_admin"
+}
+
+# eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjo0LCJlbWFpbCI6ImFkbWluQGdtYWlsLmNvbSIsInJvbGUiOiJhZG1pbiIsInN1YiI6IjQiLCJleHAiOjE3OTYyNjE3NjMsIm5iZiI6MTc5NjE3NTM2MywiaWF0IjoxNzk2MTc1MzYzfQ.HpIBxwO3ZizTQMBZBpGyVGY9amyrNNkZAPFDLRoP7tg"

@@ -56,8 +56,7 @@ func UserControllerShow(db *gorm.DB) fiber.Handler {
 		var total int64
 
 		// Hitung total users berdasarkan search
-		err = query.Count(&total).Error
-		if err != nil {
+		if err := query.Count(&total).Error; err != nil {
 			return helpers.SendInternalError(c, "Failed to count users:", err)
 		}
 
@@ -72,17 +71,13 @@ func UserControllerShow(db *gorm.DB) fiber.Handler {
 		query = helpers.ApplyUserSorting(query, sortBy, sortOrder)
 
 		// Ambil data users berdasarkan pagination
-		err = query.
+		if err := query.
 			Limit(pagination.Limit).
 			Offset(pagination.GetOffset()).
 			Order("id ASC").
-			Find(&users).Error
+			Find(&users).Error; err != nil {
 
-		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Failed to retrieve users",
-				Status:  fiber.StatusInternalServerError,
-			})
+			return helpers.SendInternalError(c, "Failed to retrieve users:", err)
 		}
 
 		return helpers.SendResponse(c, helpers.APIResponse{
@@ -116,7 +111,7 @@ func UserControllerFindByID(db *gorm.DB) fiber.Handler {
 		}
 
 		if err != nil {
-			return helpers.SendInternalError(c, "Failed to retrieve users", err)
+			return helpers.SendInternalError(c, "Failed to retrieve user:", err)
 		}
 
 		return helpers.SendResponse(c, helpers.APIResponse{
@@ -136,10 +131,17 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 		// Bind request body
 		if err := c.Bind().Body(user); err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "invalid request body",
+				Message: "Invalid request body",
 				Status:  fiber.StatusBadRequest,
 			})
 		}
+
+		// Normalize input
+		user.Name = strings.TrimSpace(user.Name)
+		user.Email = strings.ToLower(strings.TrimSpace(user.Email))
+		user.Address = strings.TrimSpace(user.Address)
+		user.Phone = strings.TrimSpace(user.Phone)
+		user.Role = strings.ToLower(strings.TrimSpace(user.Role))
 
 		// Validation
 		messages := helpers.ValidateRequest(user)
@@ -147,24 +149,32 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 		if messages != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Validation failed",
-				Status:  fiber.StatusBadRequest,
+				Status:  fiber.StatusUnprocessableEntity,
 				Errors:  messages,
 			})
 		}
 
+		// Hash password
+		hashedPassword, err := helpers.HashPassword(user.Password)
+		if err != nil {
+			return helpers.SendInternalError(c, "Failed to hash password:", err)
+		}
+
 		// Create new user
 		newUser := entity.User{
-			Name:    user.Name,
-			Email:   user.Email,
-			Address: user.Address,
-			Phone:   user.Phone,
+			Name:     user.Name,
+			Email:    user.Email,
+			Phone:    user.Phone,
+			Address:  user.Address,
+			Password: hashedPassword,
+			Role:     user.Role,
 		}
 
 		if err := db.Create(&newUser).Error; err != nil {
 
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
 				return helpers.SendResponse(c, helpers.APIResponse{
-					Message: "Email or phone already exists",
+					Message: "Email or phone number already exists",
 					Status:  fiber.StatusConflict,
 				})
 			}
@@ -172,10 +182,19 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 			return helpers.SendInternalError(c, "Failed to create user:", err)
 		}
 
+		// Return safe user data
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Message: "User created successfully",
 			Status:  fiber.StatusCreated,
-			Data:    newUser,
+			Data: fiber.Map{
+				"id":         newUser.ID,
+				"name":       newUser.Name,
+				"email":      newUser.Email,
+				"phone":      newUser.Phone,
+				"address":    newUser.Address,
+				"role":       newUser.Role,
+				"created_at": newUser.CreatedAt,
+			},
 		})
 	}
 }
@@ -203,7 +222,7 @@ func UserControllerEdit(db *gorm.DB) fiber.Handler {
 		}
 
 		if err != nil {
-			return helpers.SendInternalError(c, "Failed to retrieve users", err)
+			return helpers.SendInternalError(c, "Failed to retrieve user:", err)
 		}
 
 		// Bind request body
@@ -211,9 +230,25 @@ func UserControllerEdit(db *gorm.DB) fiber.Handler {
 
 		if err := c.Bind().Body(reqUser); err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "invalid request body",
+				Message: "Invalid request body",
 				Status:  fiber.StatusBadRequest,
 			})
+		}
+
+		// Normalize input
+		if reqUser.Name != nil {
+			name := strings.TrimSpace(*reqUser.Name)
+			reqUser.Name = &name
+		}
+
+		if reqUser.Address != nil {
+			address := strings.TrimSpace(*reqUser.Address)
+			reqUser.Address = &address
+		}
+
+		if reqUser.Phone != nil {
+			phone := strings.TrimSpace(*reqUser.Phone)
+			reqUser.Phone = &phone
 		}
 
 		// Validation
@@ -222,7 +257,7 @@ func UserControllerEdit(db *gorm.DB) fiber.Handler {
 		if messages != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Validation failed",
-				Status:  fiber.StatusBadRequest,
+				Status:  fiber.StatusUnprocessableEntity,
 				Errors:  messages,
 			})
 		}
@@ -230,20 +265,16 @@ func UserControllerEdit(db *gorm.DB) fiber.Handler {
 		// Prepare update data
 		updates := map[string]interface{}{}
 
-		if reqUser.Name != nil && strings.TrimSpace(*reqUser.Name) != "" {
-			updates["name"] = strings.TrimSpace(*reqUser.Name)
+		if reqUser.Name != nil {
+			updates["name"] = *reqUser.Name
 		}
 
-		if reqUser.Email != nil && strings.TrimSpace(*reqUser.Email) != "" {
-			updates["email"] = strings.TrimSpace(*reqUser.Email)
+		if reqUser.Address != nil {
+			updates["address"] = *reqUser.Address
 		}
 
-		if reqUser.Address != nil && strings.TrimSpace(*reqUser.Address) != "" {
-			updates["address"] = strings.TrimSpace(*reqUser.Address)
-		}
-
-		if reqUser.Phone != nil && strings.TrimSpace(*reqUser.Phone) != "" {
-			updates["phone"] = strings.TrimSpace(*reqUser.Phone)
+		if reqUser.Phone != nil {
+			updates["phone"] = *reqUser.Phone
 		}
 
 		if len(updates) == 0 {
@@ -259,12 +290,12 @@ func UserControllerEdit(db *gorm.DB) fiber.Handler {
 		if result.Error != nil {
 			if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
 				return helpers.SendResponse(c, helpers.APIResponse{
-					Message: "Email or phone already exists",
+					Message: "Phone already exists",
 					Status:  fiber.StatusConflict,
 				})
 			}
 
-			return helpers.SendInternalError(c, "Failed to update user:", err)
+			return helpers.SendInternalError(c, "Failed to update user:", result.Error)
 		}
 
 		// Retrieve updated user
@@ -292,11 +323,11 @@ func UserControllerDeleteByID(db *gorm.DB) fiber.Handler {
 			})
 		}
 
-		// Delete user
+		// Delete user (soft delete)
 		result := db.Delete(&entity.User{}, userID)
 
 		if result.Error != nil {
-			return helpers.SendInternalError(c, "Failed to delete user:", err)
+			return helpers.SendInternalError(c, "Failed to delete user:", result.Error)
 		}
 
 		if result.RowsAffected == 0 {
