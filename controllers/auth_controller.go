@@ -5,6 +5,7 @@ import (
 	"go-fiber-gorm/helpers"
 	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/models/req"
+	"log"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -14,10 +15,12 @@ import (
 // REGISTER
 func RegisterController(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
+
 		var request req.RegisterReq
 
 		// Bind request body
 		if err := c.Bind().Body(&request); err != nil {
+			log.Println("Error binding request body:", err)
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"success": false,
 				"message": "Invalid request body",
@@ -27,6 +30,7 @@ func RegisterController(db *gorm.DB) fiber.Handler {
 		// Normalize input
 		request.Name = strings.TrimSpace(request.Name)
 		request.Email = strings.ToLower(strings.TrimSpace(request.Email))
+		request.Address = strings.TrimSpace(request.Address)
 		request.Phone = strings.TrimSpace(request.Phone)
 
 		// Validate request
@@ -35,26 +39,6 @@ func RegisterController(db *gorm.DB) fiber.Handler {
 				"success": false,
 				"message": "Validation failed",
 				"errors":  validationErrors,
-			})
-		}
-
-		// Check existing email
-		var count int64
-
-		if err := db.Model(&entity.User{}).
-			Where("email = ?", request.Email).
-			Count(&count).Error; err != nil {
-
-			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-				"success": false,
-				"message": "Failed to check email",
-			})
-		}
-
-		if count > 0 {
-			return c.Status(fiber.StatusConflict).JSON(fiber.Map{
-				"success": false,
-				"message": "Email already registered",
 			})
 		}
 
@@ -72,15 +56,17 @@ func RegisterController(db *gorm.DB) fiber.Handler {
 			Name:     request.Name,
 			Email:    request.Email,
 			Phone:    request.Phone,
+			Address:  request.Address,
 			Password: hashedPassword,
 			Role:     "user",
 		}
 
 		if err := db.Create(&user).Error; err != nil {
+
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
 				return c.Status(fiber.StatusConflict).JSON(fiber.Map{
 					"success": false,
-					"message": "Email already registered",
+					"message": "Email or phone number already registered",
 				})
 			}
 
@@ -90,15 +76,17 @@ func RegisterController(db *gorm.DB) fiber.Handler {
 			})
 		}
 
+		// Return safe user data
 		return c.Status(fiber.StatusCreated).JSON(fiber.Map{
 			"success": true,
 			"message": "Registration successful",
 			"data": fiber.Map{
-				"id":    user.ID,
-				"name":  user.Name,
-				"email": user.Email,
-				"phone": user.Phone,
-				"role":  user.Role,
+				"id":         user.ID,
+				"name":       user.Name,
+				"email":      user.Email,
+				"phone":      user.Phone,
+				"role":       user.Role,
+				"created_at": user.CreatedAt,
 			},
 		})
 	}
@@ -107,6 +95,7 @@ func RegisterController(db *gorm.DB) fiber.Handler {
 // LOGIN
 func LoginController(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
+
 		var request req.LoginReq
 
 		// Bind request body
@@ -165,6 +154,7 @@ func LoginController(db *gorm.DB) fiber.Handler {
 			})
 		}
 
+		// Return safe user data
 		return c.Status(fiber.StatusOK).JSON(fiber.Map{
 			"success": true,
 			"message": "Login successful",
