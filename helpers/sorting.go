@@ -6,26 +6,27 @@ import (
 	"gorm.io/gorm"
 )
 
-func ApplyUserSorting(query *gorm.DB, sortBy string, sortOrder string) *gorm.DB {
-
-	// Kolom yang diperbolehkan untuk sorting
-	allowedSort := map[string]bool{
-		"name":       true,
-		"email":      true,
-		"created_at": true,
-		"updated_at": true,
-	}
+func ApplySorting(query *gorm.DB, sortBy string, sortOrder string, allowedSort []string) *gorm.DB {
 
 	sortBy = strings.ToLower(strings.TrimSpace(sortBy))
 	sortOrder = strings.ToLower(strings.TrimSpace(sortOrder))
 
 	// Default sorting
-	if !allowedSort[sortBy] {
+	allowed := false
+
+	for _, column := range allowedSort {
+		if sortBy == column {
+			allowed = true
+			break
+		}
+	}
+
+	if !allowed {
 		sortBy = "created_at"
 	}
 
 	if sortOrder != "asc" && sortOrder != "desc" {
-		sortOrder = "asc"
+		sortOrder = "desc"
 	}
 
 	return query.Order(sortBy + " " + sortOrder)

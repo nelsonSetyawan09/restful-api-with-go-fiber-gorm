@@ -5,42 +5,34 @@ import (
 	"go-fiber-gorm/helpers"
 	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/models/req"
-	"strconv"
+	"go-fiber-gorm/models/resp"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
 )
 
-// Helper untuk mengambil ID dari URL
-func parseUserID(c fiber.Ctx) (uint, error) {
-	id := c.Params("id")
-
-	userID, err := strconv.ParseUint(id, 10, 32)
-	if err != nil || userID == 0 {
-		return 0, errors.New("invalid user ID")
-	}
-
-	return uint(userID), nil
-}
-
-// GET /api/users
+// GET /api/admin/users
 func UserControllerShow(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 
-		// Ambil pagination dari query parameter
+		ctxDB := db.WithContext(c.Context())
+
+		// Pagination
 		pagination, err := helpers.GetPagination(c)
 		if err != nil {
-			return err
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: err.Error(),
+				Status:  fiber.StatusBadRequest,
+			})
 		}
 
-		// Ambil search dari query parameter
+		// Base query
+		query := ctxDB.Model(&entity.User{})
+
+		// Search
 		search := strings.TrimSpace(c.Query("search"))
 
-		// Query dasar
-		query := db.Model(&entity.User{})
-
-		// Terapkan search jika parameter search tidak kosong
 		if search != "" {
 			keyword := "%" + search + "%"
 
@@ -52,36 +44,51 @@ func UserControllerShow(db *gorm.DB) fiber.Handler {
 			)
 		}
 
-		var users []entity.User
+		// Count total users
 		var total int64
 
-		// Hitung total users berdasarkan search
 		if err := query.Count(&total).Error; err != nil {
-			return helpers.SendInternalError(c, "Failed to count users:", err)
+			return helpers.SendInternalError(c, "Failed to count users", err)
 		}
 
-		// Hitung total halaman
 		pagination.SetTotal(total)
 
-		// Ambil sorting dari query parameter
-		sortBy := c.Query("sort_by")
-		sortOrder := c.Query("sort_order")
+		// Sorting
+		query = helpers.ApplySorting(
+			query,
+			c.Query("sort_by", "created_at"),
+			c.Query("sort_order", "desc"),
+			[]string{
+				"name",
+				"email",
+				"phone",
+				"created_at",
+				"updated_at",
+			},
+		)
 
-		// Terapkan sorting
-		query = helpers.ApplyUserSorting(query, sortBy, sortOrder)
+		// Retrieve users
+		var users []resp.UserResponse
 
-		// Ambil data users berdasarkan pagination
 		if err := query.
+			Select(
+				"id",
+				"name",
+				"email",
+				"phone",
+				"address",
+				"role",
+				"created_at",
+			).
 			Limit(pagination.Limit).
 			Offset(pagination.GetOffset()).
-			Order("id ASC").
 			Find(&users).Error; err != nil {
 
-			return helpers.SendInternalError(c, "Failed to retrieve users:", err)
+			return helpers.SendInternalError(c, "Failed to retrieve users", err)
 		}
 
 		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "Success get all users",
+			Message: "Users retrieved successfully",
 			Status:  fiber.StatusOK,
 			Data:    users,
 			Meta:    pagination,
@@ -89,11 +96,14 @@ func UserControllerShow(db *gorm.DB) fiber.Handler {
 	}
 }
 
-// GET /api/users/:id
+// GET /api/admin/users/:id
 func UserControllerFindByID(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 
-		userID, err := parseUserID(c)
+		ctxDB := db.WithContext(c.Context())
+
+		// Parse ID
+		userID, err := helpers.ParseID(c)
 		if err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: err.Error(),
@@ -101,7 +111,21 @@ func UserControllerFindByID(db *gorm.DB) fiber.Handler {
 			})
 		}
 
-		user, err := helpers.FindUserByID(db, userID)
+		// Retrieve user
+		var user resp.UserResponse
+
+		err = ctxDB.
+			Model(&entity.User{}).
+			Select(
+				"id",
+				"name",
+				"email",
+				"phone",
+				"address",
+				"role",
+				"created_at",
+			).
+			First(&user, userID).Error
 
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return helpers.SendResponse(c, helpers.APIResponse{
@@ -111,24 +135,26 @@ func UserControllerFindByID(db *gorm.DB) fiber.Handler {
 		}
 
 		if err != nil {
-			return helpers.SendInternalError(c, "Failed to retrieve user:", err)
+			return helpers.SendInternalError(c, "Failed to retrieve user", err)
 		}
 
 		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "Success get user",
+			Message: "User retrieved successfully",
 			Status:  fiber.StatusOK,
 			Data:    user,
 		})
 	}
 }
 
-// POST /api/users
+// POST /api/admin/users
 func UserControllerCreate(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 
-		user := new(req.UserReq)
+		ctxDB := db.WithContext(c.Context())
 
 		// Bind request body
+		user := new(req.UserReq)
+
 		if err := c.Bind().Body(user); err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Invalid request body",
@@ -139,8 +165,8 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 		// Normalize input
 		user.Name = strings.TrimSpace(user.Name)
 		user.Email = strings.ToLower(strings.TrimSpace(user.Email))
-		user.Address = strings.TrimSpace(user.Address)
 		user.Phone = strings.TrimSpace(user.Phone)
+		user.Address = strings.TrimSpace(user.Address)
 		user.Role = strings.ToLower(strings.TrimSpace(user.Role))
 
 		// Validation
@@ -157,10 +183,10 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 		// Hash password
 		hashedPassword, err := helpers.HashPassword(user.Password)
 		if err != nil {
-			return helpers.SendInternalError(c, "Failed to hash password:", err)
+			return helpers.SendInternalError(c, "Failed to hash password", err)
 		}
 
-		// Create new user
+		// Create user entity
 		newUser := entity.User{
 			Name:     user.Name,
 			Email:    user.Email,
@@ -170,7 +196,8 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 			Role:     user.Role,
 		}
 
-		if err := db.Create(&newUser).Error; err != nil {
+		// Save to database
+		if err := ctxDB.Create(&newUser).Error; err != nil {
 
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
 				return helpers.SendResponse(c, helpers.APIResponse{
@@ -179,51 +206,35 @@ func UserControllerCreate(db *gorm.DB) fiber.Handler {
 				})
 			}
 
-			return helpers.SendInternalError(c, "Failed to create user:", err)
+			return helpers.SendInternalError(c, "Failed to create user", err)
 		}
 
-		// Return safe user data
+		// Return safe response
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Message: "User created successfully",
 			Status:  fiber.StatusCreated,
-			Data: fiber.Map{
-				"id":         newUser.ID,
-				"name":       newUser.Name,
-				"email":      newUser.Email,
-				"phone":      newUser.Phone,
-				"address":    newUser.Address,
-				"role":       newUser.Role,
-				"created_at": newUser.CreatedAt,
+			Data: resp.UserResponse{
+				ID:        newUser.ID,
+				Name:      newUser.Name,
+				Email:     newUser.Email,
+				Phone:     &newUser.Phone,
+				Address:   newUser.Address,
+				Role:      newUser.Role,
+				CreatedAt: newUser.CreatedAt,
 			},
 		})
 	}
 }
 
-// PUT /api/users/:id
+// PATCH /api/admin/users/:id
 func UserControllerEdit(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 
-		userID, err := parseUserID(c)
-		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: err.Error(),
-				Status:  fiber.StatusBadRequest,
-			})
-		}
+		ctxDB := db.WithContext(c.Context())
 
-		// Find existing user
-		user, err := helpers.FindUserByID(db, userID)
-
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "User not found",
-				Status:  fiber.StatusNotFound,
-			})
-		}
-
-		if err != nil {
-			return helpers.SendInternalError(c, "Failed to retrieve user:", err)
-		}
+		// Get user ID from JWT middleware
+		// Sesuaikan dengan mekanisme penyimpanan UserID di middleware kamu.
+		userID := c.Locals("user_id").(uint)
 
 		// Bind request body
 		reqUser := new(req.UserUpdateReq)
@@ -237,22 +248,62 @@ func UserControllerEdit(db *gorm.DB) fiber.Handler {
 
 		// Normalize input
 		if reqUser.Name != nil {
-			name := strings.TrimSpace(*reqUser.Name)
-			reqUser.Name = &name
+			value := strings.TrimSpace(*reqUser.Name)
+			reqUser.Name = &value
 		}
 
 		if reqUser.Address != nil {
-			address := strings.TrimSpace(*reqUser.Address)
-			reqUser.Address = &address
+			value := strings.TrimSpace(*reqUser.Address)
+			reqUser.Address = &value
 		}
 
 		if reqUser.Phone != nil {
-			phone := strings.TrimSpace(*reqUser.Phone)
-			reqUser.Phone = &phone
+			value := strings.TrimSpace(*reqUser.Phone)
+			reqUser.Phone = &value
 		}
 
-		// Validation
-		messages := helpers.ValidateRequest(reqUser)
+		// Prepare updates
+		updates := map[string]interface{}{}
+
+		if reqUser.Name != nil && *reqUser.Name != "" {
+			updates["name"] = *reqUser.Name
+		}
+
+		if reqUser.Address != nil && *reqUser.Address != "" {
+			updates["address"] = *reqUser.Address
+		}
+
+		if reqUser.Phone != nil && *reqUser.Phone != "" {
+			updates["phone"] = *reqUser.Phone
+		}
+
+		// Check empty updates
+		if len(updates) == 0 {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: "No fields to update",
+				Status:  fiber.StatusBadRequest,
+			})
+		}
+
+		// Validate only fields that will be updated
+		validationData := req.UserUpdateReq{}
+
+		if value, ok := updates["name"]; ok {
+			v := value.(string)
+			validationData.Name = &v
+		}
+
+		if value, ok := updates["address"]; ok {
+			v := value.(string)
+			validationData.Address = &v
+		}
+
+		if value, ok := updates["phone"]; ok {
+			v := value.(string)
+			validationData.Phone = &v
+		}
+
+		messages := helpers.ValidateRequest(validationData)
 
 		if messages != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
@@ -262,60 +313,65 @@ func UserControllerEdit(db *gorm.DB) fiber.Handler {
 			})
 		}
 
-		// Prepare update data
-		updates := map[string]interface{}{}
-
-		if reqUser.Name != nil {
-			updates["name"] = *reqUser.Name
-		}
-
-		if reqUser.Address != nil {
-			updates["address"] = *reqUser.Address
-		}
-
-		if reqUser.Phone != nil {
-			updates["phone"] = *reqUser.Phone
-		}
-
-		if len(updates) == 0 {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "No fields to update",
-				Status:  fiber.StatusBadRequest,
-			})
-		}
-
 		// Update user
-		result := db.Model(user).Updates(updates)
+		result := ctxDB.Model(&entity.User{}).
+			Where("id = ?", userID).
+			Updates(updates)
 
 		if result.Error != nil {
+
 			if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
 				return helpers.SendResponse(c, helpers.APIResponse{
-					Message: "Phone already exists",
+					Message: "Phone number already exists",
 					Status:  fiber.StatusConflict,
 				})
 			}
 
-			return helpers.SendInternalError(c, "Failed to update user:", result.Error)
+			return helpers.SendInternalError(c, "Failed to update user", result.Error)
+		}
+
+		if result.RowsAffected == 0 {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: "User not found",
+				Status:  fiber.StatusNotFound,
+			})
 		}
 
 		// Retrieve updated user
-		if err := db.First(user, userID).Error; err != nil {
-			return helpers.SendInternalError(c, "Failed to retrieve updated user:", err)
+		var updatedUser resp.UserResponse
+
+		if err := ctxDB.
+			Model(&entity.User{}).
+			Select(
+				"id",
+				"name",
+				"email",
+				"phone",
+				"address",
+				"role",
+				"created_at",
+			).
+			First(&updatedUser, userID).Error; err != nil {
+
+			return helpers.SendInternalError(c, "Failed to retrieve updated user", err)
 		}
 
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Message: "User updated successfully",
 			Status:  fiber.StatusOK,
-			Data:    user,
+			Data:    updatedUser,
 		})
 	}
 }
 
-// DELETE /api/users/:id
+// DELETE /api/admin/users/:id
 func UserControllerDeleteByID(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 
-		userID, err := parseUserID(c)
+		ctxDB := db.WithContext(c.Context())
+
+		// Parse ID
+		userID, err := helpers.ParseID(c)
 		if err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: err.Error(),
@@ -323,11 +379,11 @@ func UserControllerDeleteByID(db *gorm.DB) fiber.Handler {
 			})
 		}
 
-		// Delete user (soft delete)
-		result := db.Delete(&entity.User{}, userID)
+		// Soft delete user
+		result := ctxDB.Delete(&entity.User{}, userID)
 
 		if result.Error != nil {
-			return helpers.SendInternalError(c, "Failed to delete user:", result.Error)
+			return helpers.SendInternalError(c, "Failed to delete user", result.Error)
 		}
 
 		if result.RowsAffected == 0 {

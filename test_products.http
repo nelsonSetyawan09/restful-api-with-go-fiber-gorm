@@ -1,0 +1,44 @@
+@baseUrl = http://localhost:8080/api
+@token = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJlbWFpbCI6ImNpdHJhM0BnbWFpbC5jb20iLCJyb2xlIjoidXNlciIsInN1YiI6IjEiLCJleHAiOjE3OTYzNDI5MjUsIm5iZiI6MTc5NjI1NjUyNSwiaWF0IjoxNzk2MjU2NTI1fQ.dLeBAvwPAyaeX-62rWTbiPqSJA9VH7ivzvCKY_AAb34
+
+@productId = 1
+
+### Get All Products
+GET {{baseUrl}}/products
+Authorization: Bearer {{token}}
+
+
+### Get Product By ID
+GET {{baseUrl}}/products/{{productId}}
+Authorization: Bearer {{token}}
+
+
+### Create Product
+POST {{baseUrl}}/products
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "name": "MacBook Pro M4",
+    "description": "Apple MacBook Pro M4",
+    "price": 25000000,
+    "stock": 10
+}
+
+
+### Update Product
+PUT {{baseUrl}}/products/{{productId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "name": "MacBook Pro M4 Updated",
+    "description": "Apple MacBook Pro M4 2025",
+    "price": 27000000,
+    "stock": 15
+}
+
+
+### Delete Product
+DELETE {{baseUrl}}/products/{{productId}}
+Authorization: Bearer {{token}}
