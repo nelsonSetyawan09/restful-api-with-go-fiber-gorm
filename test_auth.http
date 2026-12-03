@@ -1,0 +1,36 @@
+@baseUrl = http://localhost:8080/api
+@token = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJlbWFpbCI6ImNpdHJhM0BnbWFpbC5jb20iLCJyb2xlIjoidXNlciIsInN1YiI6IjEiLCJleHAiOjE3OTYzNDI5MjUsIm5iZiI6MTc5NjI1NjUyNSwiaWF0IjoxNzk2MjU2NTI1fQ.dLeBAvwPAyaeX-62rWTbiPqSJA9VH7ivzvCKY_AAb34
+@userId = 1
+
+
+### Register
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+    "name": "John Doe",
+    "email": "john@example.com",
+    "password": "password123",
+    "phone": "081234567890",
+    "address": "Makassar"
+}
+
+
+### Login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "citra3@gmail.com",
+    "password": "qwerqwer"
+}
+
+
+### Logout
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{token}}
+
+
+### Get My Profile
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{token}}
