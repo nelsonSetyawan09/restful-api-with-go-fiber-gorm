@@ -1,6 +1,5 @@
 @baseUrl = http://localhost:8080/api
-@token = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJlbWFpbCI6ImNpdHJhM0BnbWFpbC5jb20iLCJyb2xlIjoidXNlciIsInN1YiI6IjEiLCJleHAiOjE3OTYzNDI5MjUsIm5iZiI6MTc5NjI1NjUyNSwiaWF0IjoxNzk2MjU2NTI1fQ.dLeBAvwPAyaeX-62rWTbiPqSJA9VH7ivzvCKY_AAb34
-
+@token = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjo3LCJlbWFpbCI6ImNpdHJhQGV4YW1wbGUuY29tIiwicm9sZSI6InVzZXIiLCJzdWIiOiI3IiwiZXhwIjoxNzk2MzcxOTMzLCJuYmYiOjE3OTYyODU1MzMsImlhdCI6MTc5NjI4NTUzM30.oEKvZuN6E9_viyFTTo5nQHdubXYJsKUBILlAXzTMI5g
 @productId = 1
 
 ### Get All Products
@@ -22,7 +21,11 @@ Content-Type: application/json
     "name": "MacBook Pro M4",
     "description": "Apple MacBook Pro M4",
     "price": 25000000,
-    "stock": 10
+    "stock": 10,
+    "image_url": [
+"https://example.com/keyboard-1.jpg",
+"https://example.com/keyboard-2.jpg"
+]
 }
 
 
@@ -35,7 +38,8 @@ Content-Type: application/json
     "name": "MacBook Pro M4 Updated",
     "description": "Apple MacBook Pro M4 2025",
     "price": 27000000,
-    "stock": 15
+    "stock": 15,
+
 }
 
 

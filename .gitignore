@@ -6,7 +6,7 @@
 !.env.example
 
 # Test files
-test.http
+test_*.http
 
 # Go binaries
 *.exe

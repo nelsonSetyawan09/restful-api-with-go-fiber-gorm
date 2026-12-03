@@ -5,44 +5,105 @@ import (
 	"go-fiber-gorm/helpers"
 	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/models/req"
-	"strconv"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
 )
 
-// Get authenticated user information
-func getAuthInfo(c fiber.Ctx) (uint, string, bool) {
-	userID, ok := c.Locals("user_id").(uint)
-	if !ok || userID == 0 {
-		return 0, "", false
+// Get Products (Reusable)
+func getProducts(c fiber.Ctx, query *gorm.DB) error {
+
+	// Pagination
+	pagination, err := helpers.GetPagination(c)
+	if err != nil {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: err.Error(),
+			Status:  fiber.StatusBadRequest,
+		})
 	}
 
-	role, ok := c.Locals("role").(string)
-	if !ok {
-		return 0, "", false
+	// Search by name
+	search := strings.TrimSpace(c.Query("search"))
+	if search != "" {
+		query = query.Where("name LIKE ?", "%"+search+"%")
 	}
 
-	return userID, role, true
+	// Filter created_at
+	query, err = helpers.ApplyDateFilter(
+		query,
+		"created_at",
+		c.Query("created_from"),
+		c.Query("created_to"),
+	)
+
+	if err != nil {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: "Invalid date format. Use YYYY-MM-DD",
+			Status:  fiber.StatusBadRequest,
+		})
+	}
+
+	// Sorting
+	query = helpers.ApplySorting(
+		query,
+		c.Query("sort_by", "created_at"),
+		c.Query("sort_order", "desc"),
+		[]string{"name", "price", "stock", "created_at", "updated_at"},
+	)
+
+	// Count total products
+	var total int64
+
+	if err := query.Count(&total).Error; err != nil {
+		return helpers.SendInternalError(c, "Failed to count products", err)
+	}
+
+	pagination.SetTotal(total)
+
+	// Apply pagination
+	var products []entity.Product
+
+	if err := query.
+		Offset(pagination.GetOffset()).
+		Limit(pagination.Limit).
+		Find(&products).Error; err != nil {
+
+		return helpers.SendInternalError(c, "Failed to retrieve products", err)
+	}
+
+	return helpers.SendResponse(c, helpers.APIResponse{
+		Message: "Products retrieved successfully",
+		Status:  fiber.StatusOK,
+		Data:    products,
+		Meta:    pagination,
+	})
 }
 
 // Admin: Get Products By User
 func ProductControllerAdminShowByUser(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 
-		// Check authenticated user and role
-		_, role, ok := getAuthInfo(c)
-		if !ok || role != "admin" {
+		// Check authenticated user
+		_, role, ok := helpers.GetAuthInfo(c)
+		if !ok {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Unauthorized",
 				Status:  fiber.StatusUnauthorized,
 			})
 		}
 
+		// Check admin role
+		if role != "admin" {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: "Forbidden",
+				Status:  fiber.StatusForbidden,
+			})
+		}
+
 		// Get user ID from URL
-		userID, err := strconv.ParseUint(c.Params("userId"), 10, 64)
-		if err != nil || userID == 0 {
+		userID, err := helpers.ParseParamID(c, "userId")
+		if err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Invalid user ID",
 				Status:  fiber.StatusBadRequest,
@@ -53,70 +114,7 @@ func ProductControllerAdminShowByUser(db *gorm.DB) fiber.Handler {
 			Model(&entity.Product{}).
 			Where("user_id = ?", userID)
 
-		// Pagination
-		pagination, err := helpers.GetPagination(c)
-		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: err.Error(),
-				Status:  fiber.StatusBadRequest,
-			})
-		}
-
-		// Search by name
-		search := strings.TrimSpace(c.Query("search"))
-		if search != "" {
-			query = query.Where("name LIKE ?", "%"+search+"%")
-		}
-
-		// Filter created_at
-		query, err = helpers.ApplyDateFilter(
-			query,
-			"created_at",
-			c.Query("created_from"),
-			c.Query("created_to"),
-		)
-
-		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Invalid date format. Use YYYY-MM-DD",
-				Status:  fiber.StatusBadRequest,
-			})
-		}
-
-		// Sorting
-		query = helpers.ApplySorting(
-			query,
-			c.Query("sort_by", "created_at"),
-			c.Query("sort_order", "desc"),
-			[]string{"name", "price", "stock", "created_at", "updated_at"},
-		)
-
-		// Count total products
-		var total int64
-
-		if err := query.Count(&total).Error; err != nil {
-			return helpers.SendInternalError(c, "Failed to count products", err)
-		}
-
-		pagination.SetTotal(total)
-
-		// Apply pagination
-		var products []entity.Product
-
-		if err := query.
-			Offset(pagination.GetOffset()).
-			Limit(pagination.Limit).
-			Find(&products).Error; err != nil {
-
-			return helpers.SendInternalError(c, "Failed to retrieve products", err)
-		}
-
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "Products retrieved successfully",
-			Status:  fiber.StatusOK,
-			Data:    products,
-			Meta:    pagination,
-		})
+		return getProducts(c, query)
 	}
 }
 
@@ -124,7 +122,7 @@ func ProductControllerAdminShowByUser(db *gorm.DB) fiber.Handler {
 func ProductControllerShow(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 
-		userID, _, ok := getAuthInfo(c)
+		userID, _, ok := helpers.GetAuthInfo(c)
 		if !ok {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Unauthorized",
@@ -136,77 +134,15 @@ func ProductControllerShow(db *gorm.DB) fiber.Handler {
 			Model(&entity.Product{}).
 			Where("user_id = ?", userID)
 
-		// Pagination
-		pagination, err := helpers.GetPagination(c)
-		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: err.Error(),
-				Status:  fiber.StatusBadRequest,
-			})
-		}
-
-		// Search by name
-		search := strings.TrimSpace(c.Query("search"))
-		if search != "" {
-			query = query.Where("name LIKE ?", "%"+search+"%")
-		}
-
-		// Filter created_at
-		query, err = helpers.ApplyDateFilter(
-			query,
-			"created_at",
-			c.Query("created_from"),
-			c.Query("created_to"),
-		)
-
-		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Invalid date format. Use YYYY-MM-DD",
-				Status:  fiber.StatusBadRequest,
-			})
-		}
-
-		// Sorting
-		query = helpers.ApplySorting(
-			query,
-			c.Query("sort_by", "created_at"),
-			c.Query("sort_order", "desc"),
-			[]string{"name", "price", "stock", "created_at", "updated_at"},
-		)
-
-		// Count total products
-		var total int64
-
-		if err := query.Count(&total).Error; err != nil {
-			return helpers.SendInternalError(c, "Failed to count products", err)
-		}
-
-		pagination.SetTotal(total)
-
-		// Apply pagination
-		var products []entity.Product
-
-		if err := query.
-			Offset(pagination.GetOffset()).
-			Limit(pagination.Limit).
-			Find(&products).Error; err != nil {
-
-			return helpers.SendInternalError(c, "Failed to retrieve products", err)
-		}
-
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "Products retrieved successfully",
-			Status:  fiber.StatusOK,
-			Data:    products,
-			Meta:    pagination,
-		})
+		return getProducts(c, query)
 	}
 }
 
 // Get Product By ID
 func ProductControllerShowByID(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		userID, role, ok := getAuthInfo(c)
+
+		userID, role, ok := helpers.GetAuthInfo(c)
 		if !ok {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Unauthorized",
@@ -254,7 +190,8 @@ func ProductControllerShowByID(db *gorm.DB) fiber.Handler {
 // Create Product
 func ProductControllerCreate(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		userID, _, ok := getAuthInfo(c)
+
+		userID, _, ok := helpers.GetAuthInfo(c)
 		if !ok {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Unauthorized",
@@ -271,12 +208,20 @@ func ProductControllerCreate(db *gorm.DB) fiber.Handler {
 			})
 		}
 
+		// Normalize input
 		request.Name = strings.TrimSpace(request.Name)
+		request.Description = strings.TrimSpace(request.Description)
 
-		if request.Name == "" || request.Price <= 0 || request.Stock < 0 {
+		for i, url := range request.ImageURL {
+			request.ImageURL[i] = strings.TrimSpace(url)
+		}
+
+		// Validate request
+		if validationErrors := helpers.ValidateRequest(request); validationErrors != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Invalid product data",
+				Message: "Validation failed",
 				Status:  fiber.StatusBadRequest,
+				Errors:  validationErrors,
 			})
 		}
 
@@ -285,7 +230,7 @@ func ProductControllerCreate(db *gorm.DB) fiber.Handler {
 			Name:        request.Name,
 			Description: request.Description,
 			Price:       request.Price,
-			Stock:       request.Stock,
+			Stock:       *request.Stock,
 			ImageURL:    request.ImageURL,
 		}
 
@@ -304,7 +249,8 @@ func ProductControllerCreate(db *gorm.DB) fiber.Handler {
 // Update Product
 func ProductControllerEdit(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		userID, _, ok := getAuthInfo(c)
+
+		userID, _, ok := helpers.GetAuthInfo(c)
 		if !ok {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Unauthorized",
@@ -346,19 +292,48 @@ func ProductControllerEdit(db *gorm.DB) fiber.Handler {
 			})
 		}
 
-		updates := map[string]interface{}{}
-
+		// Normalize and ignore empty strings
 		if request.Name != nil {
 			name := strings.TrimSpace(*request.Name)
 
 			if name == "" {
-				return helpers.SendResponse(c, helpers.APIResponse{
-					Message: "Product name cannot be empty",
-					Status:  fiber.StatusBadRequest,
-				})
+				request.Name = nil
+			} else {
+				request.Name = &name
 			}
+		}
 
-			updates["name"] = name
+		if request.Description != nil {
+			description := strings.TrimSpace(*request.Description)
+
+			if description == "" {
+				request.Description = nil
+			} else {
+				request.Description = &description
+			}
+		}
+
+		// Normalize image URLs
+		if request.ImageURL != nil {
+			for i, url := range *request.ImageURL {
+				(*request.ImageURL)[i] = strings.TrimSpace(url)
+			}
+		}
+
+		// Validate non-empty fields
+		if validationErrors := helpers.ValidateRequest(request); validationErrors != nil {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: "Validation failed",
+				Status:  fiber.StatusBadRequest,
+				Errors:  validationErrors,
+			})
+		}
+
+		// Prepare updates
+		updates := map[string]interface{}{}
+
+		if request.Name != nil {
+			updates["name"] = *request.Name
 		}
 
 		if request.Description != nil {
@@ -366,24 +341,10 @@ func ProductControllerEdit(db *gorm.DB) fiber.Handler {
 		}
 
 		if request.Price != nil {
-			if *request.Price <= 0 {
-				return helpers.SendResponse(c, helpers.APIResponse{
-					Message: "Price must be greater than zero",
-					Status:  fiber.StatusBadRequest,
-				})
-			}
-
 			updates["price"] = *request.Price
 		}
 
 		if request.Stock != nil {
-			if *request.Stock < 0 {
-				return helpers.SendResponse(c, helpers.APIResponse{
-					Message: "Stock cannot be negative",
-					Status:  fiber.StatusBadRequest,
-				})
-			}
-
 			updates["stock"] = *request.Stock
 		}
 
@@ -406,7 +367,18 @@ func ProductControllerEdit(db *gorm.DB) fiber.Handler {
 			return helpers.SendInternalError(c, "Failed to update product", err)
 		}
 
-		if err := db.WithContext(c.Context()).First(&product, id).Error; err != nil {
+		// Retrieve updated product (ownership check preserved)
+		if err := db.WithContext(c.Context()).
+			Where("user_id = ?", userID).
+			First(&product, id).Error; err != nil {
+
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return helpers.SendResponse(c, helpers.APIResponse{
+					Message: "Product not found",
+					Status:  fiber.StatusNotFound,
+				})
+			}
+
 			return helpers.SendInternalError(c, "Failed to retrieve updated product", err)
 		}
 
@@ -421,7 +393,8 @@ func ProductControllerEdit(db *gorm.DB) fiber.Handler {
 // Delete Product
 func ProductControllerDelete(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		userID, _, ok := getAuthInfo(c)
+
+		userID, _, ok := helpers.GetAuthInfo(c)
 		if !ok {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Unauthorized",
