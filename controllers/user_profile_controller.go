@@ -176,7 +176,7 @@ func UserChangePasswordController(db *gorm.DB) fiber.Handler {
 		}
 
 		// Verify current password
-		if !helpers.CheckPassword(user.Password, request.CurrentPassword) {
+		if !helpers.CheckPassword(request.CurrentPassword, user.Password) {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Status:  fiber.StatusBadRequest,
 				Message: "Current password is incorrect",
