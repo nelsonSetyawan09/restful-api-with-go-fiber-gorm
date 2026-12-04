@@ -2,430 +2,263 @@ package controllers
 
 import (
 	"errors"
+
 	"go-fiber-gorm/helpers"
-	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/models/req"
-	"go-fiber-gorm/models/resp"
-	"log"
-	"strings"
+	"go-fiber-gorm/services"
 
 	"github.com/gofiber/fiber/v3"
-	"gorm.io/gorm"
+
+	apperrors "go-fiber-gorm/errors"
 )
 
+// User Controller
+type AdminUserController struct {
+	Service *services.AdminUserService
+}
+
+// Constructor
+func NewAdminUserController(service *services.AdminUserService) *AdminUserController {
+	return &AdminUserController{
+		Service: service,
+	}
+}
+
 // GET /api/admin/users
-func UserControllerShow(db *gorm.DB) fiber.Handler {
-	return func(c fiber.Ctx) error {
+func (ctrl *AdminUserController) Show(c fiber.Ctx) error {
 
-		ctxDB := db.WithContext(c.Context())
+	ctx := c.Context()
 
-		// Pagination
-		pagination, err := helpers.GetPagination(c)
-		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: err.Error(),
-				Status:  fiber.StatusBadRequest,
-			})
-		}
+	// Pagination
+	pagination, err := helpers.GetPagination(c)
 
-		// Base query
-		query := ctxDB.Model(&entity.User{})
-
-		// Search
-		search := strings.TrimSpace(c.Query("search"))
-
-		if search != "" {
-			keyword := "%" + search + "%"
-
-			query = query.Where(
-				"name LIKE ? OR email LIKE ? OR phone LIKE ?",
-				keyword,
-				keyword,
-				keyword,
-			)
-		}
-
-		// Count total users
-		var total int64
-
-		if err := query.Count(&total).Error; err != nil {
-			return helpers.SendInternalError(c, "Failed to count users", err)
-		}
-
-		pagination.SetTotal(total)
-
-		// Sorting
-		query = helpers.ApplySorting(
-			query,
-			c.Query("sort_by", "created_at"),
-			c.Query("sort_order", "desc"),
-			[]string{
-				"name",
-				"email",
-				"phone",
-				"created_at",
-				"updated_at",
-			},
-		)
-
-		// Retrieve users
-		var users []resp.UserResponse
-
-		if err := query.
-			Select(
-				"id",
-				"name",
-				"email",
-				"phone",
-				"address",
-				"role",
-				"created_at",
-			).
-			Limit(pagination.Limit).
-			Offset(pagination.GetOffset()).
-			Find(&users).Error; err != nil {
-
-			return helpers.SendInternalError(c, "Failed to retrieve users", err)
-		}
-
+	if err != nil {
 		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "Users retrieved successfully",
-			Status:  fiber.StatusOK,
-			Data:    users,
-			Meta:    pagination,
+			Message: err.Error(),
+			Status:  fiber.StatusBadRequest,
 		})
 	}
+
+	// Get users
+	users, total, err := ctrl.Service.GetAll(
+		ctx,
+		c.Query("search"),
+		c.Query("sort_by", "created_at"),
+		c.Query("sort_order", "desc"),
+		pagination.Limit,
+		pagination.GetOffset(),
+	)
+
+	if err != nil {
+		return helpers.SendInternalError(c, "Failed to retrieve users", err)
+	}
+
+	pagination.SetTotal(total)
+
+	return helpers.SendResponse(c, helpers.APIResponse{
+		Message: "Users retrieved successfully",
+		Status:  fiber.StatusOK,
+		Data:    users,
+		Meta:    pagination,
+	})
 }
 
 // GET /api/admin/users/:id
-func UserControllerFindByID(db *gorm.DB) fiber.Handler {
-	return func(c fiber.Ctx) error {
+func (ctrl *AdminUserController) FindByID(c fiber.Ctx) error {
 
-		ctxDB := db.WithContext(c.Context())
+	// Parse user ID
+	userID, err := helpers.ParseID(c)
 
-		// Parse ID
-		userID, err := helpers.ParseID(c)
-		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: err.Error(),
-				Status:  fiber.StatusBadRequest,
-			})
-		}
-
-		// Retrieve user
-		var user resp.UserResponse
-
-		err = ctxDB.
-			Model(&entity.User{}).
-			Select(
-				"id",
-				"name",
-				"email",
-				"phone",
-				"address",
-				"role",
-				"created_at",
-			).
-			First(&user, userID).Error
-
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "User not found",
-				Status:  fiber.StatusNotFound,
-			})
-		}
-
-		if err != nil {
-			return helpers.SendInternalError(c, "Failed to retrieve user", err)
-		}
-
+	if err != nil {
 		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "User retrieved successfully",
-			Status:  fiber.StatusOK,
-			Data:    user,
+			Message: err.Error(),
+			Status:  fiber.StatusBadRequest,
 		})
 	}
+
+	// Get user
+	user, err := ctrl.Service.GetByID(c.Context(), userID)
+
+	if errors.Is(err, apperrors.ErrUserNotFound) {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: err.Error(),
+			Status:  fiber.StatusNotFound,
+		})
+	}
+
+	if err != nil {
+		return helpers.SendInternalError(c, "Failed to retrieve user", err)
+	}
+
+	return helpers.SendResponse(c, helpers.APIResponse{
+		Message: "User retrieved successfully",
+		Status:  fiber.StatusOK,
+		Data:    user,
+	})
 }
 
 // POST /api/admin/users
-func UserControllerCreate(db *gorm.DB) fiber.Handler {
-	return func(c fiber.Ctx) error {
+func (ctrl *AdminUserController) Create(c fiber.Ctx) error {
 
-		ctxDB := db.WithContext(c.Context())
+	// Bind request body
+	user := new(req.UserReq)
 
-		// Bind request body
-		user := new(req.UserReq)
+	if err := c.Bind().Body(user); err != nil {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: "Invalid request body",
+			Status:  fiber.StatusBadRequest,
+		})
+	}
 
-		if err := c.Bind().Body(user); err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Invalid request body",
-				Status:  fiber.StatusBadRequest,
-			})
-		}
+	// Create user
+	result, err := ctrl.Service.Create(c.Context(), user)
 
-		// Normalize input
-		user.Name = strings.TrimSpace(user.Name)
-		user.Email = strings.ToLower(strings.TrimSpace(user.Email))
-		user.Phone = strings.TrimSpace(user.Phone)
-		user.Address = strings.TrimSpace(user.Address)
-		user.Role = strings.ToLower(strings.TrimSpace(user.Role))
+	if err != nil {
 
-		// Validation
-		messages := helpers.ValidateRequest(user)
+		var validationErr *services.ValidationError
 
-		if messages != nil {
+		switch {
+		case errors.As(err, &validationErr):
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Validation failed",
 				Status:  fiber.StatusUnprocessableEntity,
-				Errors:  messages,
+				Errors:  validationErr.Errors,
 			})
-		}
 
-		// Hash password
-		hashedPassword, err := helpers.HashPassword(user.Password)
-		if err != nil {
-			return helpers.SendInternalError(c, "Failed to hash password", err)
-		}
+		case errors.Is(err, apperrors.ErrDuplicateUser):
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: err.Error(),
+				Status:  fiber.StatusConflict,
+			})
 
-		// Create user entity
-		newUser := entity.User{
-			Name:     user.Name,
-			Email:    user.Email,
-			Phone:    user.Phone,
-			Address:  user.Address,
-			Password: hashedPassword,
-			Role:     user.Role,
-		}
-
-		// Save to database
-		if err := ctxDB.Create(&newUser).Error; err != nil {
-
-			if errors.Is(err, gorm.ErrDuplicatedKey) {
-				return helpers.SendResponse(c, helpers.APIResponse{
-					Message: "Email or phone number already exists",
-					Status:  fiber.StatusConflict,
-				})
-			}
-
+		default:
 			return helpers.SendInternalError(c, "Failed to create user", err)
 		}
-
-		// Return safe response
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "User created successfully",
-			Status:  fiber.StatusCreated,
-			Data: resp.UserResponse{
-				ID:        newUser.ID,
-				Name:      newUser.Name,
-				Email:     newUser.Email,
-				Phone:     &newUser.Phone,
-				Address:   newUser.Address,
-				Role:      newUser.Role,
-				CreatedAt: newUser.CreatedAt,
-			},
-		})
 	}
+
+	return helpers.SendResponse(c, helpers.APIResponse{
+		Message: "User created successfully",
+		Status:  fiber.StatusCreated,
+		Data:    result,
+	})
 }
 
 // PATCH /api/admin/users/:id
-func UserControllerEdit(db *gorm.DB) fiber.Handler {
-	return func(c fiber.Ctx) error {
+func (ctrl *AdminUserController) Edit(c fiber.Ctx) error {
 
-		ctxDB := db.WithContext(c.Context())
+	// Parse user ID
+	userID, err := helpers.ParseID(c)
 
-		// Parse ID from URL
-		userID, err := helpers.ParseID(c)
-		if err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: err.Error(),
-				Status:  fiber.StatusBadRequest,
-			})
-		}
+	if err != nil {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: err.Error(),
+			Status:  fiber.StatusBadRequest,
+		})
+	}
 
-		// Check user exists
-		var user entity.User
+	// Bind request body
+	user := new(req.UserUpdateReq)
 
-		if err := ctxDB.First(&user, userID).Error; err != nil {
+	if err := c.Bind().Body(user); err != nil {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: "Invalid request body",
+			Status:  fiber.StatusBadRequest,
+		})
+	}
 
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return helpers.SendResponse(c, helpers.APIResponse{
-					Message: "User not found",
-					Status:  fiber.StatusNotFound,
-				})
-			}
+	// Update user
+	result, err := ctrl.Service.Update(c.Context(), userID, user)
 
-			return helpers.SendInternalError(c, "Failed to retrieve user", err)
-		}
+	if err != nil {
 
-		// Bind request body
-		reqUser := new(req.UserUpdateReq)
+		var validationErr *services.ValidationError
 
-		if err := c.Bind().Body(reqUser); err != nil {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Invalid request body",
-				Status:  fiber.StatusBadRequest,
-			})
-		}
-
-		// Normalize input
-		if reqUser.Name != nil {
-			value := strings.TrimSpace(*reqUser.Name)
-
-			if value == "" {
-				reqUser.Name = nil
-			} else {
-				reqUser.Name = &value
-			}
-		}
-
-		if reqUser.Address != nil {
-			value := strings.TrimSpace(*reqUser.Address)
-
-			if value == "" {
-				reqUser.Address = nil
-			} else {
-				reqUser.Address = &value
-			}
-		}
-
-		if reqUser.Phone != nil {
-			value := strings.TrimSpace(*reqUser.Phone)
-
-			if value == "" {
-				reqUser.Phone = nil
-			} else {
-				reqUser.Phone = &value
-			}
-		}
-
-		// Check empty updates
-		if reqUser.Name == nil &&
-			reqUser.Address == nil &&
-			reqUser.Phone == nil {
-
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "No fields to update",
-				Status:  fiber.StatusBadRequest,
-			})
-		}
-
-		// Validation
-		messages := helpers.ValidateRequest(reqUser)
-
-		if messages != nil {
+		switch {
+		case errors.As(err, &validationErr):
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Validation failed",
 				Status:  fiber.StatusUnprocessableEntity,
-				Errors:  messages,
+				Errors:  validationErr.Errors,
 			})
-		}
 
-		// Prepare updates
-		updates := map[string]interface{}{}
+		case errors.Is(err, apperrors.ErrUserNotFound):
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: err.Error(),
+				Status:  fiber.StatusNotFound,
+			})
 
-		if reqUser.Name != nil {
-			updates["name"] = *reqUser.Name
-		}
-
-		if reqUser.Address != nil {
-			updates["address"] = *reqUser.Address
-		}
-
-		if reqUser.Phone != nil {
-			updates["phone"] = *reqUser.Phone
-		}
-
-		// Update user
-		if err := ctxDB.Model(&user).Updates(updates).Error; err != nil {
-
-			if errors.Is(err, gorm.ErrDuplicatedKey) {
-				return helpers.SendResponse(c, helpers.APIResponse{
-					Message: "Phone number already exists",
-					Status:  fiber.StatusConflict,
-				})
-			}
-
-			return helpers.SendInternalError(c, "Failed to update user", err)
-		}
-
-		// Retrieve updated user
-		var updatedUser resp.UserResponse
-
-		if err := ctxDB.
-			Model(&entity.User{}).
-			Select(
-				"id",
-				"name",
-				"email",
-				"phone",
-				"address",
-				"role",
-				"created_at",
-			).
-			First(&updatedUser, userID).Error; err != nil {
-
-			return helpers.SendInternalError(c, "Failed to retrieve updated user", err)
-		}
-
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "User updated successfully",
-			Status:  fiber.StatusOK,
-			Data:    updatedUser,
-		})
-	}
-}
-
-// DELETE /api/admin/users/:id
-func UserControllerDeleteByID(db *gorm.DB) fiber.Handler {
-	return func(c fiber.Ctx) error {
-
-		ctxDB := db.WithContext(c.Context())
-
-		log.Println("Received request to delete user", c)
-		// Parse ID
-		userID, err := helpers.ParseID(c)
-		if err != nil {
+		case errors.Is(err, services.ErrNoFieldsToUpdate):
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: err.Error(),
 				Status:  fiber.StatusBadRequest,
 			})
-		}
-		log.Println("Deleting user with ID:", userID)
-		// Get authenticated user ID
-		authUserID, ok := c.Locals("user_id").(uint)
 
-		if !ok {
+		case errors.Is(err, services.ErrDuplicatePhone):
 			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Unauthorized",
-				Status:  fiber.StatusUnauthorized,
+				Message: err.Error(),
+				Status:  fiber.StatusConflict,
 			})
+
+		default:
+			return helpers.SendInternalError(c, "Failed to update user", err)
 		}
+	}
 
-		// Prevent admin from deleting themselves
-		if authUserID == userID {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "You cannot delete your own account",
-				Status:  fiber.StatusForbidden,
-			})
-		}
+	return helpers.SendResponse(c, helpers.APIResponse{
+		Message: "User updated successfully",
+		Status:  fiber.StatusOK,
+		Data:    result,
+	})
+}
 
-		// Soft delete user
-		result := ctxDB.Delete(&entity.User{}, userID)
+// DELETE /api/admin/users/:id
+func (ctrl *AdminUserController) DeleteByID(c fiber.Ctx) error {
 
-		if result.Error != nil {
-			return helpers.SendInternalError(c, "Failed to delete user", result.Error)
-		}
+	// Parse user ID
+	userID, err := helpers.ParseID(c)
 
-		if result.RowsAffected == 0 {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "User not found",
-				Status:  fiber.StatusNotFound,
-			})
-		}
-
+	if err != nil {
 		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "User deleted successfully",
-			Status:  fiber.StatusOK,
+			Message: err.Error(),
+			Status:  fiber.StatusBadRequest,
 		})
 	}
+
+	// Get authenticated user ID
+	authUserID, ok := c.Locals("user_id").(uint)
+
+	if !ok {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: "Unauthorized",
+			Status:  fiber.StatusUnauthorized,
+		})
+	}
+
+	// Delete user
+	err = ctrl.Service.Delete(c.Context(), userID, authUserID)
+
+	if err != nil {
+
+		switch {
+		case errors.Is(err, services.ErrCannotDeleteSelf):
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: err.Error(),
+				Status:  fiber.StatusForbidden,
+			})
+
+		case errors.Is(err, apperrors.ErrUserNotFound):
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: err.Error(),
+				Status:  fiber.StatusNotFound,
+			})
+
+		default:
+			return helpers.SendInternalError(c, "Failed to delete user", err)
+		}
+	}
+
+	return helpers.SendResponse(c, helpers.APIResponse{
+		Message: "User deleted successfully",
+		Status:  fiber.StatusOK,
+	})
 }
