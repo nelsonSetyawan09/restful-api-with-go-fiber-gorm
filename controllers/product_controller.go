@@ -110,6 +110,28 @@ func ProductControllerAdminShowByUser(db *gorm.DB) fiber.Handler {
 			})
 		}
 
+		// Check whether user exists
+		var user entity.User
+
+		err = db.WithContext(c.Context()).
+			Select("id").
+			First(&user, userID).Error
+
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: "User not found",
+				Status:  fiber.StatusNotFound,
+			})
+		}
+
+		if err != nil {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: "Failed to retrieve user",
+				Status:  fiber.StatusInternalServerError,
+			})
+		}
+
+		// Get products by user
 		query := db.WithContext(c.Context()).
 			Model(&entity.Product{}).
 			Where("user_id = ?", userID)

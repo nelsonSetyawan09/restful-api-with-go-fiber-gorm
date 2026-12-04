@@ -6,6 +6,7 @@ import (
 	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/models/req"
 	"go-fiber-gorm/models/resp"
+	"log"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -380,12 +381,31 @@ func UserControllerDeleteByID(db *gorm.DB) fiber.Handler {
 
 		ctxDB := db.WithContext(c.Context())
 
+		log.Println("Received request to delete user", c)
 		// Parse ID
 		userID, err := helpers.ParseID(c)
 		if err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: err.Error(),
 				Status:  fiber.StatusBadRequest,
+			})
+		}
+		log.Println("Deleting user with ID:", userID)
+		// Get authenticated user ID
+		authUserID, ok := c.Locals("user_id").(uint)
+
+		if !ok {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: "Unauthorized",
+				Status:  fiber.StatusUnauthorized,
+			})
+		}
+
+		// Prevent admin from deleting themselves
+		if authUserID == userID {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: "You cannot delete your own account",
+				Status:  fiber.StatusForbidden,
 			})
 		}
 
