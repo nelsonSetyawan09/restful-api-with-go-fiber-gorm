@@ -14,10 +14,18 @@ import (
 func UserProfileControllerUpdate(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 
-		userID := c.Locals("user_id").(uint)
+		// Get authenticated user
+		userID, _, ok := helpers.GetAuthInfo(c)
+		if !ok {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Status:  fiber.StatusUnauthorized,
+				Message: "Unauthorized",
+			})
+		}
 
 		var request req.UserProfileUpdateReq
 
+		// Bind request body
 		if err := c.Bind().Body(&request); err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Status:  fiber.StatusBadRequest,
@@ -74,11 +82,10 @@ func UserProfileControllerUpdate(db *gorm.DB) fiber.Handler {
 			})
 		}
 
+		ctxDB := db.WithContext(c.Context())
+
 		// Check user exists
-		user, err := helpers.FindUserByID(
-			db.WithContext(c.Context()),
-			userID,
-		)
+		user, err := helpers.FindUserByID(ctxDB, userID)
 
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -92,18 +99,12 @@ func UserProfileControllerUpdate(db *gorm.DB) fiber.Handler {
 		}
 
 		// Update profile
-		if err := db.WithContext(c.Context()).
-			Model(user).
-			Updates(updates).Error; err != nil {
-
+		if err := ctxDB.Model(user).Updates(updates).Error; err != nil {
 			return helpers.SendInternalError(c, "Failed to update profile:", err)
 		}
 
 		// Retrieve updated profile
-		user, err = helpers.FindUserByID(
-			db.WithContext(c.Context()),
-			userID,
-		)
+		user, err = helpers.FindUserByID(ctxDB, userID)
 
 		if err != nil {
 			return helpers.SendInternalError(c, "Failed to retrieve updated profile:", err)
@@ -120,6 +121,7 @@ func UserProfileControllerUpdate(db *gorm.DB) fiber.Handler {
 				"address":    user.Address,
 				"role":       user.Role,
 				"created_at": user.CreatedAt,
+				"updated_at": user.UpdatedAt,
 			},
 		})
 	}
@@ -129,10 +131,18 @@ func UserProfileControllerUpdate(db *gorm.DB) fiber.Handler {
 func UserChangePasswordController(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 
-		userID := c.Locals("user_id").(uint)
+		// Get authenticated user
+		userID, _, ok := helpers.GetAuthInfo(c)
+		if !ok {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Status:  fiber.StatusUnauthorized,
+				Message: "Unauthorized",
+			})
+		}
 
 		var request req.UserChangePasswordReq
 
+		// Bind request body
 		if err := c.Bind().Body(&request); err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Status:  fiber.StatusBadRequest,
@@ -149,11 +159,10 @@ func UserChangePasswordController(db *gorm.DB) fiber.Handler {
 			})
 		}
 
+		ctxDB := db.WithContext(c.Context())
+
 		// Check user exists
-		user, err := helpers.FindUserByID(
-			db.WithContext(c.Context()),
-			userID,
-		)
+		user, err := helpers.FindUserByID(ctxDB, userID)
 
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -167,7 +176,7 @@ func UserChangePasswordController(db *gorm.DB) fiber.Handler {
 		}
 
 		// Verify current password
-		if !helpers.CheckPassword(user.Password, request.CurrentPassword) {
+		if !helpers.CheckPassword(request.CurrentPassword, user.Password) {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Status:  fiber.StatusBadRequest,
 				Message: "Current password is incorrect",
@@ -189,8 +198,7 @@ func UserChangePasswordController(db *gorm.DB) fiber.Handler {
 		}
 
 		// Update password
-		if err := db.WithContext(c.Context()).
-			Model(user).
+		if err := ctxDB.Model(user).
 			Update("password", hashedPassword).Error; err != nil {
 
 			return helpers.SendInternalError(c, "Failed to update password:", err)

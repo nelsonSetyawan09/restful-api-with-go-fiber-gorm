@@ -183,21 +183,23 @@ func LogoutController(c fiber.Ctx) error {
 func MeController(db *gorm.DB) fiber.Handler {
 	return func(c fiber.Ctx) error {
 
-		// Ambil user ID dari AuthMiddleware
-		userID, ok := c.Locals("user_id").(uint)
+		// Get authenticated user ID
+		userID, _, ok := helpers.GetAuthInfo(c)
 
-		if !ok || userID == 0 {
+		if !ok {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Unauthorized",
 				Status:  fiber.StatusUnauthorized,
 			})
 		}
 
-		// Ambil user dari database
+		// Find user
 		var user entity.User
 
-		if err := db.First(&user, userID).Error; err != nil {
-			if err == gorm.ErrRecordNotFound {
+		ctxDB := db.WithContext(c.Context())
+
+		if err := ctxDB.First(&user, userID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return helpers.SendResponse(c, helpers.APIResponse{
 					Message: "User not found",
 					Status:  fiber.StatusUnauthorized,
@@ -210,11 +212,20 @@ func MeController(db *gorm.DB) fiber.Handler {
 			})
 		}
 
-		// Return user data
+		// Return safe user data
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Message: "User retrieved successfully",
 			Status:  fiber.StatusOK,
-			Data:    user,
+			Data: fiber.Map{
+				"id":         user.ID,
+				"name":       user.Name,
+				"email":      user.Email,
+				"phone":      user.Phone,
+				"address":    user.Address,
+				"role":       user.Role,
+				"created_at": user.CreatedAt,
+				"updated_at": user.UpdatedAt,
+			},
 		})
 	}
 }
