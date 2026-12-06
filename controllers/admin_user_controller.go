@@ -4,7 +4,6 @@ import (
 	"errors"
 
 	"go-fiber-gorm/helpers"
-	"go-fiber-gorm/models/req"
 	"go-fiber-gorm/services"
 
 	"github.com/gofiber/fiber/v3"
@@ -25,7 +24,20 @@ func NewAdminUserController(service *services.AdminUserService) *AdminUserContro
 }
 
 // GET /api/admin/users
-func (ctrl *AdminUserController) Show(c fiber.Ctx) error {
+func (ctrl *AdminUserController) GetAllUsers(c fiber.Ctx) error {
+	return ctrl.getAllByRole(c, "user")
+}
+
+// GET /api/admin/admins
+func (ctrl *AdminUserController) GetAllAdmins(c fiber.Ctx) error {
+	return ctrl.getAllByRole(c, "admin")
+}
+
+// Get all users by role
+func (ctrl *AdminUserController) getAllByRole(
+	c fiber.Ctx,
+	role string,
+) error {
 
 	ctx := c.Context()
 
@@ -42,6 +54,7 @@ func (ctrl *AdminUserController) Show(c fiber.Ctx) error {
 	// Get users
 	users, total, err := ctrl.Service.GetAll(
 		ctx,
+		role,
 		c.Query("search"),
 		c.Query("sort_by", "created_at"),
 		c.Query("sort_order", "desc"),
@@ -94,120 +107,6 @@ func (ctrl *AdminUserController) FindByID(c fiber.Ctx) error {
 		Message: "User retrieved successfully",
 		Status:  fiber.StatusOK,
 		Data:    user,
-	})
-}
-
-// POST /api/admin/users
-func (ctrl *AdminUserController) Create(c fiber.Ctx) error {
-
-	// Bind request body
-	user := new(req.UserReq)
-
-	if err := c.Bind().Body(user); err != nil {
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "Invalid request body",
-			Status:  fiber.StatusBadRequest,
-		})
-	}
-
-	// Create user
-	result, err := ctrl.Service.Create(c.Context(), user)
-
-	if err != nil {
-
-		var validationErr *services.ValidationError
-
-		switch {
-		case errors.As(err, &validationErr):
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Validation failed",
-				Status:  fiber.StatusUnprocessableEntity,
-				Errors:  validationErr.Errors,
-			})
-
-		case errors.Is(err, apperrors.ErrDuplicateUser):
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: err.Error(),
-				Status:  fiber.StatusConflict,
-			})
-
-		default:
-			return helpers.SendInternalError(c, "Failed to create user", err)
-		}
-	}
-
-	return helpers.SendResponse(c, helpers.APIResponse{
-		Message: "User created successfully",
-		Status:  fiber.StatusCreated,
-		Data:    result,
-	})
-}
-
-// PATCH /api/admin/users/:id
-func (ctrl *AdminUserController) Edit(c fiber.Ctx) error {
-
-	// Parse user ID
-	userID, err := helpers.ParseID(c)
-
-	if err != nil {
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: err.Error(),
-			Status:  fiber.StatusBadRequest,
-		})
-	}
-
-	// Bind request body
-	user := new(req.UserUpdateReq)
-
-	if err := c.Bind().Body(user); err != nil {
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "Invalid request body",
-			Status:  fiber.StatusBadRequest,
-		})
-	}
-
-	// Update user
-	result, err := ctrl.Service.Update(c.Context(), userID, user)
-
-	if err != nil {
-
-		var validationErr *services.ValidationError
-
-		switch {
-		case errors.As(err, &validationErr):
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Validation failed",
-				Status:  fiber.StatusUnprocessableEntity,
-				Errors:  validationErr.Errors,
-			})
-
-		case errors.Is(err, apperrors.ErrUserNotFound):
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: err.Error(),
-				Status:  fiber.StatusNotFound,
-			})
-
-		case errors.Is(err, services.ErrNoFieldsToUpdate):
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: err.Error(),
-				Status:  fiber.StatusBadRequest,
-			})
-
-		case errors.Is(err, services.ErrDuplicatePhone):
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: err.Error(),
-				Status:  fiber.StatusConflict,
-			})
-
-		default:
-			return helpers.SendInternalError(c, "Failed to update user", err)
-		}
-	}
-
-	return helpers.SendResponse(c, helpers.APIResponse{
-		Message: "User updated successfully",
-		Status:  fiber.StatusOK,
-		Data:    result,
 	})
 }
 

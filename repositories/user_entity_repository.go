@@ -18,9 +18,10 @@ func NewUserRepository(db *gorm.DB) *UserRepository {
 	}
 }
 
-// Get all users
+// Get all users by role
 func (r *UserRepository) FindAll(
 	ctx context.Context,
+	role string,
 	search string,
 	sortBy string,
 	sortOrder string,
@@ -28,7 +29,9 @@ func (r *UserRepository) FindAll(
 	offset int,
 ) ([]resp.UserResponse, int64, error) {
 
-	query := r.DB.WithContext(ctx).Model(&entity.User{})
+	query := r.DB.WithContext(ctx).
+		Model(&entity.User{}).
+		Where("role = ?", role)
 
 	// Search
 	if search != "" {
@@ -142,7 +145,7 @@ func (r *UserRepository) Create(
 	return r.DB.WithContext(ctx).Create(user).Error
 }
 
-// Update user
+// Update admin or user
 func (r *UserRepository) Update(
 	ctx context.Context,
 	user *entity.User,
