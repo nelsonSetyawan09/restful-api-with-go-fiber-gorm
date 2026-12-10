@@ -14,9 +14,10 @@ func NewRoutes(r *fiber.App, db *gorm.DB) {
 
 	userEntityRepo := repositories.NewUserRepository(db)
 	productEntityRepo := repositories.NewProductRepository(db)
+	refreshTokenRepo := repositories.NewRefreshTokenRepository(db)
 
 	userProfileService := services.NewUserProfileService(userEntityRepo)
-	authService := services.NewAuthService(userEntityRepo)
+	authService := services.NewAuthService(userEntityRepo, refreshTokenRepo)
 	adminUserService := services.NewAdminUserService(userEntityRepo)
 	productService := services.NewProductService(productEntityRepo, userEntityRepo)
 	profileService := services.NewProfileService(userEntityRepo)
@@ -33,9 +34,10 @@ func NewRoutes(r *fiber.App, db *gorm.DB) {
 	auth := api.Group("/auth")
 	auth.Post("/register", authController.Register) // admin and user can register (role will be set to "user" by default)
 	auth.Post("/login", authController.Login)
+	auth.Post("/refresh", authController.RefreshToken)
 
 	// Semua route yang membutuhkan login
-	protected := api.Group("/", middleware.AuthMiddleware())
+	protected := api.Group("/", middleware.AuthMiddleware(), middleware.UserRateLimitMiddleware())
 	protected.Post("/auth/logout", authController.Logout)
 	protected.Get("/auth/me", authController.Me)
 
@@ -58,7 +60,7 @@ func NewRoutes(r *fiber.App, db *gorm.DB) {
 	products.Get("/", productController.Show)
 	products.Get("/:id", productController.ShowByID)
 	products.Post("/", productController.Create)
-	products.Put("/:id", productController.Edit)
+	products.Patch("/:id", productController.Edit)
 	products.Delete("/:id", productController.Delete)
 	admin.Get("/users/:userId/products", productController.AdminShowByUser)
 

@@ -3,13 +3,20 @@ package main
 import (
 	"go-fiber-gorm/database"
 	"go-fiber-gorm/database/migration"
+	"go-fiber-gorm/middleware"
 	"go-fiber-gorm/routes"
 	"log"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/joho/godotenv"
 )
 
 func main() {
+	err := godotenv.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	db, err := database.Connect()
 	if err != nil {
 		log.Fatal(err)
@@ -22,6 +29,8 @@ func main() {
 	log.Println("Database connected successfully:", db.Name())
 
 	app := fiber.New()
+
+	app.Use(middleware.IPRateLimitMiddleware())
 
 	routes.NewRoutes(app, db)
 
