@@ -2,18 +2,16 @@ package middleware
 
 import (
 	"go-fiber-gorm/helpers"
-	"os"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/golang-jwt/jwt/v5"
 )
 
 // Authentication Middleware
 func AuthMiddleware() fiber.Handler {
+
 	return func(c fiber.Ctx) error {
 
-		// Ambil Authorization Header
 		authHeader := c.Get("Authorization")
 
 		if authHeader == "" {
@@ -23,10 +21,12 @@ func AuthMiddleware() fiber.Handler {
 			})
 		}
 
-		// Format: Bearer <token>
+		// Bearer token
 		parts := strings.Fields(authHeader)
 
-		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+		if len(parts) != 2 ||
+			!strings.EqualFold(parts[0], helpers.GetTokenType()) {
+
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Invalid authorization format",
 				Status:  fiber.StatusUnauthorized,
@@ -35,64 +35,36 @@ func AuthMiddleware() fiber.Handler {
 
 		tokenString := parts[1]
 
-		// Ambil JWT Secret dari environment
-		jwtSecret := os.Getenv("JWT_SECRET")
+		// Parse JWT
+		claims, err := helpers.ParseJWT(tokenString)
 
-		if jwtSecret == "" {
-			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "JWT secret is not configured",
-				Status:  fiber.StatusInternalServerError,
-			})
-		}
-
-		// Parse dan validasi JWT
-		token, err := jwt.Parse(
-			tokenString,
-			func(token *jwt.Token) (interface{}, error) {
-
-				// Pastikan menggunakan algoritma HS256
-				if token.Method != jwt.SigningMethodHS256 {
-					return nil, jwt.ErrSignatureInvalid
-				}
-
-				return []byte(jwtSecret), nil
-			},
-			jwt.WithValidMethods([]string{"HS256"}),
-		)
-
-		if err != nil || !token.Valid {
+		if err != nil {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Invalid or expired token",
 				Status:  fiber.StatusUnauthorized,
 			})
 		}
 
-		// Ambil JWT Claims
-		claims, ok := token.Claims.(jwt.MapClaims)
-
-		if !ok {
+		// Only access token is allowed
+		if claims.TokenType != "access" {
 			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Invalid token claims",
+				Message: "Invalid token type",
 				Status:  fiber.StatusUnauthorized,
 			})
 		}
 
-		// Ambil user ID
-		userID, ok := claims["user_id"].(float64)
-
-		if !ok || userID <= 0 {
+		if claims.UserID == 0 {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: "Invalid user ID in token",
 				Status:  fiber.StatusUnauthorized,
 			})
 		}
 
-		// Simpan informasi user ke Fiber Context
-		c.Locals("user_id", uint(userID))
-		c.Locals("email", claims["email"])
-		c.Locals("role", claims["role"])
+		// Store authenticated user information
+		c.Locals("user_id", claims.UserID)
+		c.Locals("email", claims.Email)
+		c.Locals("role", claims.Role)
 
-		// Lanjutkan ke handler berikutnya
 		return c.Next()
 	}
 }

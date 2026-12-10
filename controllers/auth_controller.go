@@ -12,13 +12,6 @@ import (
 	apperrors "go-fiber-gorm/errors"
 )
 
-// Auth Service Interface
-// type authService interface {
-// 	Register(ctx context.Context, request *req.RegisterReq) (*entity.User, error)
-// 	Login(ctx context.Context, request *req.LoginReq) (*entity.User, string, error)
-// 	Me(ctx context.Context, userID uint) (*entity.User, error)
-// }
-
 type AuthController struct {
 	Service *services.AuthService
 }
@@ -101,7 +94,6 @@ func (ctrl *AuthController) Register(c fiber.Ctx) error {
 // LOGIN
 func (ctrl *AuthController) Login(c fiber.Ctx) error {
 
-	// Bind request body
 	request := new(req.LoginReq)
 
 	if err := c.Bind().Body(request); err != nil {
@@ -111,10 +103,8 @@ func (ctrl *AuthController) Login(c fiber.Ctx) error {
 		})
 	}
 
-	// Normalize input
 	request.Email = strings.ToLower(strings.TrimSpace(request.Email))
 
-	// Validate request
 	messages := helpers.ValidateRequest(request)
 
 	if messages != nil {
@@ -125,8 +115,7 @@ func (ctrl *AuthController) Login(c fiber.Ctx) error {
 		})
 	}
 
-	// Login
-	token, user, err := ctrl.Service.Login(
+	accessToken, refreshToken, user, err := ctrl.Service.Login(
 		c.Context(),
 		request,
 	)
@@ -148,12 +137,15 @@ func (ctrl *AuthController) Login(c fiber.Ctx) error {
 		}
 	}
 
-	// Return safe user data
 	return helpers.SendResponse(c, helpers.APIResponse{
 		Status:  fiber.StatusOK,
 		Message: "Login successful",
 		Data: fiber.Map{
-			"token": token,
+			"access_token":       accessToken,
+			"refresh_token":      refreshToken,
+			"token_type":         helpers.GetTokenType(),
+			"expires_in":         int(helpers.GetAccessTokenDuration().Seconds()),
+			"refresh_expires_in": int(helpers.GetRefreshTokenDuration().Seconds()),
 			"user": fiber.Map{
 				"id":         user.ID,
 				"name":       user.Name,
@@ -169,6 +161,28 @@ func (ctrl *AuthController) Login(c fiber.Ctx) error {
 
 // LOGOUT
 func (ctrl *AuthController) Logout(c fiber.Ctx) error {
+
+	userID, _, ok := helpers.GetAuthInfo(c)
+
+	if !ok {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Status:  fiber.StatusUnauthorized,
+			Message: "Unauthorized",
+		})
+	}
+
+	err := ctrl.Service.Logout(
+		c.Context(),
+		userID,
+	)
+
+	if err != nil {
+		return helpers.SendInternalError(
+			c,
+			"Failed to logout",
+			err,
+		)
+	}
 
 	return helpers.SendResponse(c, helpers.APIResponse{
 		Status:  fiber.StatusOK,
@@ -225,6 +239,61 @@ func (ctrl *AuthController) Me(c fiber.Ctx) error {
 			"role":       user.Role,
 			"created_at": user.CreatedAt,
 			"updated_at": user.UpdatedAt,
+		},
+	})
+}
+
+// REFRESH TOKEN
+func (ctrl *AuthController) RefreshToken(c fiber.Ctx) error {
+
+	request := new(req.RefreshTokenReq)
+
+	if err := c.Bind().Body(request); err != nil {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Status:  fiber.StatusBadRequest,
+			Message: "Invalid request body",
+		})
+	}
+
+	messages := helpers.ValidateRequest(request)
+
+	if messages != nil {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Status:  fiber.StatusUnprocessableEntity,
+			Message: "Validation failed",
+			Errors:  messages,
+		})
+	}
+
+	accessToken, refreshToken, err := ctrl.Service.RefreshToken(
+		c.Context(),
+		request.RefreshToken,
+	)
+
+	if err != nil {
+		if errors.Is(err, services.ErrInvalidRefreshToken) {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Status:  fiber.StatusUnauthorized,
+				Message: err.Error(),
+			})
+		}
+
+		return helpers.SendInternalError(
+			c,
+			"Failed to refresh token",
+			err,
+		)
+	}
+
+	return helpers.SendResponse(c, helpers.APIResponse{
+		Status:  fiber.StatusOK,
+		Message: "Token refreshed successfully",
+		Data: fiber.Map{
+			"access_token":       accessToken,
+			"refresh_token":      refreshToken,
+			"token_type":         helpers.GetTokenType(),
+			"expires_in":         int(helpers.GetAccessTokenDuration().Seconds()),
+			"refresh_expires_in": int(helpers.GetRefreshTokenDuration().Seconds()),
 		},
 	})
 }
