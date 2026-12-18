@@ -49,7 +49,6 @@ func (ctrl *AuthController) Register(c fiber.Ctx) error {
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Status:  fiber.StatusUnprocessableEntity,
 			Message: "Validation failed",
-			Errors:  messages,
 		})
 	}
 
@@ -111,7 +110,6 @@ func (ctrl *AuthController) Login(c fiber.Ctx) error {
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Status:  fiber.StatusUnprocessableEntity,
 			Message: "Validation failed",
-			Errors:  messages,
 		})
 	}
 
@@ -167,7 +165,7 @@ func (ctrl *AuthController) Logout(c fiber.Ctx) error {
 	if !ok {
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Status:  fiber.StatusUnauthorized,
-			Message: "Unauthorized",
+			Message: "Unauthorized upppS",
 		})
 	}
 
@@ -199,7 +197,7 @@ func (ctrl *AuthController) Me(c fiber.Ctx) error {
 	if !ok {
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Status:  fiber.StatusUnauthorized,
-			Message: "Unauthorized",
+			Message: "Unauthorized wkwkwk",
 		})
 	}
 
@@ -245,10 +243,10 @@ func (ctrl *AuthController) Me(c fiber.Ctx) error {
 
 // REFRESH TOKEN
 func (ctrl *AuthController) RefreshToken(c fiber.Ctx) error {
-
 	request := new(req.RefreshTokenReq)
 
 	if err := c.Bind().Body(request); err != nil {
+
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Status:  fiber.StatusBadRequest,
 			Message: "Invalid request body",
@@ -261,7 +259,6 @@ func (ctrl *AuthController) RefreshToken(c fiber.Ctx) error {
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Status:  fiber.StatusUnprocessableEntity,
 			Message: "Validation failed",
-			Errors:  messages,
 		})
 	}
 
@@ -284,7 +281,6 @@ func (ctrl *AuthController) RefreshToken(c fiber.Ctx) error {
 			err,
 		)
 	}
-
 	return helpers.SendResponse(c, helpers.APIResponse{
 		Status:  fiber.StatusOK,
 		Message: "Token refreshed successfully",
