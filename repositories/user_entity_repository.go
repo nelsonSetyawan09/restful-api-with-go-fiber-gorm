@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"context"
+	"go-fiber-gorm/helpers"
 	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/models/resp"
 
@@ -35,54 +36,28 @@ func (r *UserRepository) FindAll(
 
 	// Search
 	if search != "" {
-		keyword := "%" + search + "%"
+		keyword := "%" + helpers.EscapeLike(search) + "%"
 
 		query = query.Where(
 			"name LIKE ? OR email LIKE ? OR phone LIKE ?",
-			keyword,
-			keyword,
-			keyword,
+			keyword, keyword, keyword,
 		)
 	}
 
 	// Count
 	var total int64
-
-	if err := query.Count(&total).Error; err != nil {
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
 	// Sorting
-	allowedSort := map[string]bool{
-		"name":       true,
-		"email":      true,
-		"phone":      true,
-		"created_at": true,
-		"updated_at": true,
-	}
-
-	if !allowedSort[sortBy] {
-		sortBy = "created_at"
-	}
-
-	if sortOrder != "asc" && sortOrder != "desc" {
-		sortOrder = "desc"
-	}
+	query = helpers.ApplySorting(query, sortBy, sortOrder, UserSort)
 
 	// Retrieve
-	var users []resp.UserResponse
+	users := make([]resp.UserResponse, 0)
 
 	err := query.
-		Order(sortBy+" "+sortOrder).
-		Select(
-			"id",
-			"name",
-			"email",
-			"phone",
-			"address",
-			"role",
-			"created_at",
-		).
+		Select("id", "name", "email", "phone", "address", "role", "created_at", "updated_at").
 		Limit(limit).
 		Offset(offset).
 		Find(&users).Error

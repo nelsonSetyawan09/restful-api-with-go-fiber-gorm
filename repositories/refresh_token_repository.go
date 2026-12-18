@@ -49,7 +49,6 @@ func (r *RefreshTokenRepository) Rotate(
 
 		var oldToken entity.RefreshToken
 
-		// Lock token row to prevent concurrent rotation
 		err := tx.Clauses(clause.Locking{
 			Strength: "UPDATE",
 		}).
@@ -67,12 +66,12 @@ func (r *RefreshTokenRepository) Rotate(
 		// Token already revoked
 		if oldToken.RevokedAt != nil {
 
-			// Revoke all active sessions belonging to this user
 			now := time.Now()
 
 			if err := tx.Model(&entity.RefreshToken{}).
 				Where("user_id = ? AND revoked_at IS NULL", oldToken.UserID).
 				Update("revoked_at", now).Error; err != nil {
+
 				return err
 			}
 
@@ -88,6 +87,7 @@ func (r *RefreshTokenRepository) Rotate(
 
 			if err := tx.Model(&oldToken).
 				Update("revoked_at", now).Error; err != nil {
+
 				return err
 			}
 
@@ -97,6 +97,7 @@ func (r *RefreshTokenRepository) Rotate(
 		}
 
 		// Revoke old token and record replacement
+
 		now := time.Now()
 
 		err = tx.Model(&oldToken).Updates(map[string]interface{}{
@@ -120,7 +121,11 @@ func (r *RefreshTokenRepository) Rotate(
 		return err
 	}
 
-	return resultErr
+	if resultErr != nil {
+		return resultErr
+	}
+
+	return nil
 }
 
 // Revoke token by hash

@@ -22,6 +22,9 @@ func main() {
 		log.Fatal(err)
 	}
 
+	// Jalankan cleanup refresh token
+	// services.CleanupExpiredRefreshTokens(db)
+
 	if err := migration.RunMigration(db); err != nil {
 		log.Fatal(err)
 	}
@@ -30,7 +33,7 @@ func main() {
 
 	app := fiber.New()
 
-	app.Use(middleware.IPRateLimitMiddleware())
+	app.Use(middleware.IPRateLimitMiddleware(), middleware.CORSMiddleware())
 
 	routes.NewRoutes(app, db)
 

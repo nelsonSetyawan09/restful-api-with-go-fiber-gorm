@@ -91,11 +91,6 @@ func ParseJWT(tokenString string) (*JWTClaims, error) {
 		tokenString,
 		claims,
 		func(token *jwt.Token) (interface{}, error) {
-
-			if token.Method != jwt.SigningMethodHS256 {
-				return nil, jwt.ErrSignatureInvalid
-			}
-
 			return []byte(jwtSecret), nil
 		},
 		jwt.WithValidMethods([]string{"HS256"}),
@@ -105,19 +100,32 @@ func ParseJWT(tokenString string) (*JWTClaims, error) {
 		return nil, errors.New("invalid or expired token")
 	}
 
+	// Validate required claims
+	if claims.UserID == 0 ||
+		claims.Subject == "" ||
+		claims.ID == "" {
+		return nil, errors.New("invalid token claims")
+	}
+
+	// Validate token type
+	if claims.TokenType != "access" &&
+		claims.TokenType != "refresh" {
+		return nil, errors.New("invalid token type")
+	}
+
 	return claims, nil
 }
 
 // Access Token Duration
 func GetAccessTokenDuration() time.Duration {
 
-	minutes := 15
+	minutes := 10
 
 	if value := os.Getenv("ACCESS_TOKEN_EXPIRED"); value != "" {
 		duration, err := strconv.Atoi(value)
 
 		if err != nil || duration <= 0 {
-			return 15 * time.Minute
+			return 10 * time.Minute
 		}
 
 		minutes = duration
@@ -129,19 +137,19 @@ func GetAccessTokenDuration() time.Duration {
 // Refresh Token Duration
 func GetRefreshTokenDuration() time.Duration {
 
-	days := 7
+	minutes := 30
 
 	if value := os.Getenv("REFRESH_TOKEN_EXPIRED"); value != "" {
 		duration, err := strconv.Atoi(value)
 
 		if err != nil || duration <= 0 {
-			return 7 * 24 * time.Hour
+			return 30 * time.Minute
 		}
 
-		days = duration
+		minutes = duration
 	}
 
-	return time.Duration(days) * 24 * time.Hour
+	return time.Duration(minutes) * time.Minute
 }
 
 func GetTokenType() string {

@@ -37,46 +37,26 @@ func (r *ProductRepository) FindAll(
 
 	// Search by name
 	if search != "" {
-		query = query.Where("name LIKE ?", "%"+search+"%")
+		query = query.Where("name LIKE ?", "%"+helpers.EscapeLike(search)+"%")
 	}
 
 	// Date filter
-	var err error
-
-	query, err = helpers.ApplyDateFilter(
-		query,
-		"created_at",
-		createdFrom,
-		createdTo,
-	)
-
+	query, err := helpers.ApplyDateFilter(query, "created_at", createdFrom, createdTo)
 	if err != nil {
 		return nil, 0, err
 	}
 
-	// Count total products
+	// Count
 	var total int64
-
-	if err := query.Count(&total).Error; err != nil {
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
 	// Sorting
-	query = helpers.ApplySorting(
-		query,
-		sortBy,
-		sortOrder,
-		[]string{
-			"name",
-			"price",
-			"stock",
-			"created_at",
-			"updated_at",
-		},
-	)
+	query = helpers.ApplySorting(query, sortBy, sortOrder, ProductSort)
 
-	// Retrieve products
-	var products []entity.Product
+	// Retrieve
+	products := make([]entity.Product, 0)
 
 	err = query.
 		Offset(offset).

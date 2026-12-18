@@ -126,7 +126,6 @@ func (s *AuthService) RefreshToken(
 	ctx context.Context,
 	tokenString string,
 ) (string, string, error) {
-
 	// Parse and validate JWT
 	claims, err := helpers.ParseJWT(tokenString)
 

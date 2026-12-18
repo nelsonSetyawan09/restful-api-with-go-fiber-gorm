@@ -4,30 +4,38 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-func ApplySorting(query *gorm.DB, sortBy string, sortOrder string, allowedSort []string) *gorm.DB {
+// SortConfig: kolom yang boleh diurutkan (kolom -> arah default) dan kolom default.
+type SortConfig struct {
+	Columns map[string]string
+	Default string
+}
 
-	sortBy = strings.ToLower(strings.TrimSpace(sortBy))
-	sortOrder = strings.ToLower(strings.TrimSpace(sortOrder))
+// ApplySorting menerapkan ORDER BY dengan whitelist.
+// Nilai tidak valid diganti default; tie-breaker id mengikuti arah sorting.
+func ApplySorting(query *gorm.DB, sortBy, sortOrder string, sc SortConfig) *gorm.DB {
+	sortBy = strings.TrimSpace(sortBy)
 
-	// Default sorting
-	allowed := false
-
-	for _, column := range allowedSort {
-		if sortBy == column {
-			allowed = true
-			break
-		}
+	defaultOrder, ok := sc.Columns[sortBy]
+	if !ok {
+		sortBy = sc.Default
+		defaultOrder = sc.Columns[sortBy]
 	}
 
-	if !allowed {
-		sortBy = "created_at"
+	order := strings.ToLower(strings.TrimSpace(sortOrder))
+	if order != "asc" && order != "desc" {
+		order = defaultOrder
 	}
+	desc := order == "desc"
 
-	if sortOrder != "asc" && sortOrder != "desc" {
-		sortOrder = "desc"
-	}
+	return query.
+		Order(clause.OrderByColumn{Column: clause.Column{Name: sortBy}, Desc: desc}).
+		Order(clause.OrderByColumn{Column: clause.Column{Name: "id"}, Desc: desc})
+}
 
-	return query.Order(sortBy + " " + sortOrder)
+// EscapeLike meng-escape karakter wildcard LIKE.
+func EscapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

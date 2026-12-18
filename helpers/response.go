@@ -1,8 +1,6 @@
 package helpers
 
 import (
-	"log"
-
 	"github.com/gofiber/fiber/v3"
 )
 
@@ -19,7 +17,6 @@ func SendResponse(c fiber.Ctx, response APIResponse) error {
 }
 
 func SendInternalError(c fiber.Ctx, message string, err error) error {
-	log.Println(message, err)
 
 	return SendResponse(c, APIResponse{
 		Message: "Internal server error",
