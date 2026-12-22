@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"go-fiber-gorm/helpers"
+	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/models/req"
 	"go-fiber-gorm/models/resp"
 	"go-fiber-gorm/repositories"
@@ -18,6 +19,8 @@ import (
 var (
 	ErrDuplicatePhone   = errors.New("Phone number already exists")
 	ErrNoFieldsToUpdate = errors.New("No fields to update")
+
+	ErrCannotDeactivateSelf = errors.New("You cannot deactivate your own account")
 
 	ErrInvalidCurrentPassword = errors.New("Current password is incorrect")
 	ErrSamePassword           = errors.New("New password must be different from current password")
@@ -35,11 +38,42 @@ func NewProfileService(
 	}
 }
 
-// UPDATE PROFILE admin or user
+// UPDATE PROFILE (self) - admin or user
+// is_active is ignored here, only admin can change it via AdminUpdateUser
 func (s *ProfileService) UpdateProfile(
 	ctx context.Context,
 	userID uint,
 	request *req.UserProfileUpdateReq,
+) (*resp.UserResponse, error) {
+	return s.update(ctx, userID, &req.AdminUpdateUserRequest{
+		UserProfileUpdateReq: *request,
+	})
+}
+
+// UPDATE USER BY ADMIN (same rules as profile update + is_active)
+func (s *ProfileService) AdminUpdateUser(
+	ctx context.Context,
+	targetUserID uint,
+	authUserID uint,
+	request *req.AdminUpdateUserRequest,
+) (*resp.UserResponse, error) {
+
+	if targetUserID == authUserID && request.Status != nil {
+		status := strings.ToLower(strings.TrimSpace(*request.Status))
+
+		if status != "" && status != entity.StatusActive {
+			return nil, ErrCannotDeactivateSelf
+		}
+	}
+
+	return s.update(ctx, targetUserID, request)
+}
+
+// Shared update logic
+func (s *ProfileService) update(
+	ctx context.Context,
+	userID uint,
+	request *req.AdminUpdateUserRequest,
 ) (*resp.UserResponse, error) {
 
 	// Check user exists
@@ -86,6 +120,17 @@ func (s *ProfileService) UpdateProfile(
 			updates["address"] = value
 		} else {
 			request.Address = nil
+		}
+	}
+
+	if request.Status != nil {
+		value := strings.ToLower(strings.TrimSpace(*request.Status))
+
+		if value != "" {
+			request.Status = &value
+			updates["status"] = value
+		} else {
+			request.Status = nil
 		}
 	}
 

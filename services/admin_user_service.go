@@ -33,6 +33,7 @@ func (s *AdminUserService) GetAll(
 	search string,
 	sortBy string,
 	sortOrder string,
+	status string,
 	limit int,
 	offset int,
 ) ([]resp.UserResponse, int64, error) {
@@ -45,6 +46,7 @@ func (s *AdminUserService) GetAll(
 		search,
 		sortBy,
 		sortOrder,
+		status,
 		limit,
 		offset,
 	)

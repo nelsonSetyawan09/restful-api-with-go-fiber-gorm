@@ -55,6 +55,7 @@ func (s *AuthService) Register(
 		Phone:    request.Phone,
 		Address:  request.Address,
 		Password: hashedPassword,
+		Status:   entity.StatusPending,
 		Role:     "user",
 	}
 

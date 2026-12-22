@@ -56,29 +56,45 @@ type testUser struct {
 // ====== Helper HTTP ======
 
 func doJSON(method, path, token string, body any) (int, []byte, error) {
-	var buf io.Reader
+	var payload []byte
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return 0, nil, err
 		}
-		buf = bytes.NewReader(b)
+		payload = b
 	}
-	req, err := http.NewRequest(method, baseURL+path, buf)
-	if err != nil {
-		return 0, nil, err
+
+	for attempt := 1; ; attempt++ {
+		req, err := http.NewRequest(method, baseURL+path, bytes.NewReader(payload))
+		if err != nil {
+			return 0, nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+
+		res, err := client.Do(req)
+		if err != nil {
+			return 0, nil, err
+		}
+		data, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+
+		// Kena rate limit: tunggu sesuai header Retry-After lalu coba lagi
+		if res.StatusCode == http.StatusTooManyRequests && attempt < 5 {
+			wait, err := strconv.Atoi(res.Header.Get("Retry-After"))
+			if err != nil || wait <= 0 {
+				wait = 60
+			}
+			fmt.Printf("rate limit, menunggu %d detik...\n", wait+1)
+			time.Sleep(time.Duration(wait+1) * time.Second)
+			continue
+		}
+
+		return res.StatusCode, data, nil
 	}
-	req.Header.Set("Content-Type", "application/json")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer res.Body.Close()
-	data, _ := io.ReadAll(res.Body)
-	return res.StatusCode, data, nil
 }
 
 // findToken mencari access token di response JSON dengan bentuk apa pun
@@ -136,7 +152,7 @@ func randomUser(i int) testUser {
 	suffix := fmt.Sprintf("%d%d", time.Now().UnixNano()%1_000_000, i)
 	return testUser{
 		Name:     "Seed User " + suffix,
-		Email:    fmt.Sprintf("seed_%s@example.com", suffix),
+		Email:    fmt.Sprintf("seed_%s@test.com", suffix),
 		Password: "Password123!",
 		Phone:    "0812" + fmt.Sprintf("%08d", rng.Intn(100_000_000)),
 		Address:  "Jl. Contoh No. " + strconv.Itoa(rng.Intn(200)+1) + ", Dumai",
@@ -150,7 +166,7 @@ func randomUser(i int) testUser {
 //	go test ./test -run TestSeedProductsPerUser -v
 //	USER_COUNT=10 go test ./test -run TestSeedProductsPerUser -v
 func TestSeedProductsPerUser(t *testing.T) {
-	userCount := 3
+	userCount := 20
 	if v := os.Getenv("USER_COUNT"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
