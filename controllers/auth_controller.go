@@ -85,7 +85,9 @@ func (ctrl *AuthController) Register(c fiber.Ctx) error {
 			"email":      user.Email,
 			"phone":      user.Phone,
 			"role":       user.Role,
+			"status":     user.Status,
 			"created_at": user.CreatedAt,
+			"updated_at": user.UpdatedAt,
 		},
 	})
 }
@@ -150,6 +152,7 @@ func (ctrl *AuthController) Login(c fiber.Ctx) error {
 				"email":      user.Email,
 				"phone":      user.Phone,
 				"role":       user.Role,
+				"status":     user.Status,
 				"created_at": user.CreatedAt,
 				"updated_at": user.UpdatedAt,
 			},
@@ -235,6 +238,7 @@ func (ctrl *AuthController) Me(c fiber.Ctx) error {
 			"phone":      user.Phone,
 			"address":    user.Address,
 			"role":       user.Role,
+			"status":     user.Status,
 			"created_at": user.CreatedAt,
 			"updated_at": user.UpdatedAt,
 		},

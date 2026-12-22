@@ -48,6 +48,7 @@ func NewRoutes(r *fiber.App, db *gorm.DB) {
 	admin.Get("/admins", adminUserController.GetAllAdmins)     // admin can view all admins
 	admin.Get("/users/:id<any>", adminUserController.FindByID) // admin can view user details
 	admin.Patch("/profile", profileController.Update)
+	admin.Patch("/users/:id<any>", profileController.UpdateByID)    // admin can edit user or admin by ID
 	admin.Delete("/users/:id<any>", adminUserController.DeleteByID) // admin can delete user or admin by ID
 
 	// User Routes (Protected)

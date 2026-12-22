@@ -2,8 +2,10 @@ package controllers
 
 import (
 	"errors"
+	"strings"
 
 	"go-fiber-gorm/helpers"
+	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/services"
 
 	"github.com/gofiber/fiber/v3"
@@ -51,6 +53,16 @@ func (ctrl *AdminUserController) getAllByRole(
 		})
 	}
 
+	// Filter status (opsional)
+	status := strings.ToLower(strings.TrimSpace(c.Query("status")))
+
+	if status != "" && !entity.IsValidStatus(status) {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: "status must be one of: active inactive pending",
+			Status:  fiber.StatusBadRequest,
+		})
+	}
+
 	// Get users
 	users, total, err := ctrl.Service.GetAll(
 		ctx,
@@ -58,6 +70,7 @@ func (ctrl *AdminUserController) getAllByRole(
 		c.Query("search"),
 		c.Query("sort_by", "created_at"),
 		c.Query("sort_order", "desc"),
+		status,
 		pagination.Limit,
 		pagination.GetOffset(),
 	)

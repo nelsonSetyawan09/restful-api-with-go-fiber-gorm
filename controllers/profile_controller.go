@@ -5,6 +5,7 @@ import (
 
 	"go-fiber-gorm/helpers"
 	"go-fiber-gorm/models/req"
+	"go-fiber-gorm/models/resp"
 	"go-fiber-gorm/services"
 
 	"github.com/gofiber/fiber/v3"
@@ -39,8 +40,46 @@ func (ctrl *ProfileController) Update(c fiber.Ctx) error {
 		})
 	}
 
+	return ctrl.handleUpdate(c, userID, 0, false)
+}
+
+// PATCH /api/admin/users/:id
+// Admin edits another user (or admin) with the same rules as profile update
+func (ctrl *ProfileController) UpdateByID(c fiber.Ctx) error {
+
+	// Parse target user ID from URL
+	userID, err := helpers.ParseID(c)
+
+	if err != nil {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: err.Error(),
+			Status:  fiber.StatusBadRequest,
+		})
+	}
+
+	// Get authenticated admin
+	authUserID, _, ok := helpers.GetAuthInfo(c)
+
+	if !ok {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: "Unauthorized",
+			Status:  fiber.StatusUnauthorized,
+		})
+	}
+
+	return ctrl.handleUpdate(c, userID, authUserID, true)
+}
+
+// Shared update handler for profile update and admin update user
+func (ctrl *ProfileController) handleUpdate(
+	c fiber.Ctx,
+	userID uint,
+	authUserID uint,
+	byAdmin bool,
+) error {
+
 	// Bind request body
-	request := new(req.UserProfileUpdateReq)
+	request := new(req.AdminUpdateUserRequest)
 
 	if err := c.Bind().Body(request); err != nil {
 		return helpers.SendResponse(c, helpers.APIResponse{
@@ -50,11 +89,25 @@ func (ctrl *ProfileController) Update(c fiber.Ctx) error {
 	}
 
 	// Update profile
-	result, err := ctrl.Service.UpdateProfile(
-		c.Context(),
-		userID,
-		request,
+	var (
+		result *resp.UserResponse
+		err    error
 	)
+
+	if byAdmin {
+		result, err = ctrl.Service.AdminUpdateUser(
+			c.Context(),
+			userID,
+			authUserID,
+			request,
+		)
+	} else {
+		result, err = ctrl.Service.UpdateProfile(
+			c.Context(),
+			userID,
+			&request.UserProfileUpdateReq,
+		)
+	}
 
 	if err != nil {
 		var validationErr *services.ValidationError
@@ -71,6 +124,12 @@ func (ctrl *ProfileController) Update(c fiber.Ctx) error {
 			return helpers.SendResponse(c, helpers.APIResponse{
 				Message: err.Error(),
 				Status:  fiber.StatusNotFound,
+			})
+
+		case errors.Is(err, services.ErrCannotDeactivateSelf):
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: err.Error(),
+				Status:  fiber.StatusForbidden,
 			})
 
 		case errors.Is(err, services.ErrNoFieldsToUpdate):

@@ -26,6 +26,7 @@ func (r *UserRepository) FindAll(
 	search string,
 	sortBy string,
 	sortOrder string,
+	status string,
 	limit int,
 	offset int,
 ) ([]resp.UserResponse, int64, error) {
@@ -44,6 +45,11 @@ func (r *UserRepository) FindAll(
 		)
 	}
 
+	// Status
+	if status != "" {
+		query = query.Where("status = ?", status)
+	}
+
 	// Count
 	var total int64
 	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
@@ -57,7 +63,7 @@ func (r *UserRepository) FindAll(
 	users := make([]resp.UserResponse, 0)
 
 	err := query.
-		Select("id", "name", "email", "phone", "address", "role", "created_at", "updated_at").
+		Select("id", "name", "email", "phone", "address", "role", "status", "created_at", "updated_at").
 		Limit(limit).
 		Offset(offset).
 		Find(&users).Error
@@ -100,7 +106,9 @@ func (r *UserRepository) FindResponseByID(
 			"phone",
 			"address",
 			"role",
+			"status",
 			"created_at",
+			"updated_at",
 		).
 		First(&user, userID).Error
 
