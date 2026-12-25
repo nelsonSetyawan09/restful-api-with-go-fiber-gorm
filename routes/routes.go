@@ -37,7 +37,7 @@ func NewRoutes(r *fiber.App, db *gorm.DB) {
 	auth.Post("/refresh", authController.RefreshToken)
 
 	// Semua route yang membutuhkan login
-	protected := api.Group("/", middleware.AuthMiddleware(), middleware.UserRateLimitMiddleware())
+	protected := api.Group("/", middleware.AuthMiddleware(db), middleware.UserRateLimitMiddleware())
 	protected.Post("/auth/logout", authController.Logout)
 	protected.Get("/auth/me", authController.Me)
 

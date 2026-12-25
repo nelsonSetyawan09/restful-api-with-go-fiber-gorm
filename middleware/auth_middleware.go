@@ -1,14 +1,17 @@
 package middleware
 
 import (
+	"errors"
 	"go-fiber-gorm/helpers"
+	"go-fiber-gorm/models/entity"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
+	"gorm.io/gorm"
 )
 
 // Authentication Middleware
-func AuthMiddleware() fiber.Handler {
+func AuthMiddleware(db *gorm.DB) fiber.Handler {
 
 	return func(c fiber.Ctx) error {
 
@@ -53,17 +56,28 @@ func AuthMiddleware() fiber.Handler {
 			})
 		}
 
-		if claims.UserID == 0 {
+		// Cari user berdasarkan public ID di token
+		var user entity.User
+
+		err = db.WithContext(c.Context()).
+			Where("public_id = ?", claims.Subject).
+			First(&user).Error
+
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return helpers.SendResponse(c, helpers.APIResponse{
-				Message: "Invalid user ID in token",
+				Message: "Invalid or expired token",
 				Status:  fiber.StatusUnauthorized,
 			})
 		}
 
+		if err != nil {
+			return helpers.SendInternalError(c, "Failed to authenticate", err)
+		}
+
 		// Store authenticated user information
-		c.Locals("user_id", claims.UserID)
-		c.Locals("email", claims.Email)
-		c.Locals("role", claims.Role)
+		c.Locals("user_id", user.ID)
+		c.Locals("email", user.Email)
+		c.Locals("role", user.Role)
 
 		return c.Next()
 	}

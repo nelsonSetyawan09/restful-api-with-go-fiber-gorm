@@ -161,3 +161,18 @@ func (s *ProfileService) update(
 	// Retrieve updated user
 	return s.Repo.FindResponseByID(ctx, userID)
 }
+
+// ResolveUserID mengubah public ID menjadi ID internal.
+func (s *ProfileService) ResolveUserID(ctx context.Context, publicID string) (uint, error) {
+	user, err := s.Repo.FindByPublicID(ctx, publicID)
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, apperrors.ErrUserNotFound
+	}
+
+	if err != nil {
+		return 0, err
+	}
+
+	return user.ID, nil
+}

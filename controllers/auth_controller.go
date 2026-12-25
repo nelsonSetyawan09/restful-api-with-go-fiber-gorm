@@ -80,7 +80,7 @@ func (ctrl *AuthController) Register(c fiber.Ctx) error {
 		Status:  fiber.StatusCreated,
 		Message: "Registration successful",
 		Data: fiber.Map{
-			"id":         user.ID,
+			"id":         user.PublicID,
 			"name":       user.Name,
 			"email":      user.Email,
 			"phone":      user.Phone,
@@ -147,7 +147,7 @@ func (ctrl *AuthController) Login(c fiber.Ctx) error {
 			"expires_in":         int(helpers.GetAccessTokenDuration().Seconds()),
 			"refresh_expires_in": int(helpers.GetRefreshTokenDuration().Seconds()),
 			"user": fiber.Map{
-				"id":         user.ID,
+				"id":         user.PublicID,
 				"name":       user.Name,
 				"email":      user.Email,
 				"phone":      user.Phone,
@@ -232,7 +232,7 @@ func (ctrl *AuthController) Me(c fiber.Ctx) error {
 		Status:  fiber.StatusOK,
 		Message: "User retrieved successfully",
 		Data: fiber.Map{
-			"id":         user.ID,
+			"id":         user.PublicID,
 			"name":       user.Name,
 			"email":      user.Email,
 			"phone":      user.Phone,

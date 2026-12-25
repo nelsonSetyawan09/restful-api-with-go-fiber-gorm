@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"errors"
+	apperrors "go-fiber-gorm/errors"
 	"go-fiber-gorm/helpers"
 	"go-fiber-gorm/models/req"
 	"go-fiber-gorm/services"
@@ -143,7 +144,7 @@ func (ctrl *ProductController) ShowByID(c fiber.Ctx) error {
 		})
 	}
 
-	id, err := helpers.ParseParamID(c, "id")
+	id, err := helpers.ParsePublicID(c, "id")
 
 	if err != nil {
 		return helpers.SendResponse(c, helpers.APIResponse{
@@ -227,7 +228,7 @@ func (ctrl *ProductController) Edit(c fiber.Ctx) error {
 		})
 	}
 
-	id, err := helpers.ParseParamID(c, "id")
+	id, err := helpers.ParsePublicID(c, "id")
 
 	if err != nil {
 		return helpers.SendResponse(c, helpers.APIResponse{
@@ -275,7 +276,7 @@ func (ctrl *ProductController) Delete(c fiber.Ctx) error {
 		})
 	}
 
-	id, err := helpers.ParseParamID(c, "id")
+	id, err := helpers.ParsePublicID(c, "id")
 
 	if err != nil {
 		return helpers.SendResponse(c, helpers.APIResponse{
@@ -319,13 +320,26 @@ func (ctrl *ProductController) AdminShowByUser(c fiber.Ctx) error {
 		})
 	}
 
-	userID, err := helpers.ParseParamID(c, "userId")
+	publicID, err := helpers.ParsePublicID(c, "userId")
 
 	if err != nil {
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Message: "Invalid user ID",
 			Status:  fiber.StatusBadRequest,
 		})
+	}
+
+	userID, err := ctrl.Service.ResolveUserID(c.Context(), publicID)
+
+	if errors.Is(err, apperrors.ErrUserNotFound) {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: err.Error(),
+			Status:  fiber.StatusNotFound,
+		})
+	}
+
+	if err != nil {
+		return helpers.SendInternalError(c, "Failed to retrieve user", err)
 	}
 
 	pagination, search, createdFrom, createdTo, sortBy, sortOrder, err :=

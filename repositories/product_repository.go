@@ -66,11 +66,11 @@ func (r *ProductRepository) FindAll(
 	return products, total, err
 }
 
-// Find product by ID
+// Find product by public ID
 // ownerID nil means no ownership restriction
-func (r *ProductRepository) FindByID(
+func (r *ProductRepository) FindByPublicID(
 	ctx context.Context,
-	productID uint,
+	publicID string,
 	ownerID *uint,
 ) (*entity.Product, error) {
 
@@ -83,7 +83,7 @@ func (r *ProductRepository) FindByID(
 
 	var product entity.Product
 
-	err := query.First(&product, productID).Error
+	err := query.Where("public_id = ?", publicID).First(&product).Error
 
 	if err != nil {
 		return nil, err
