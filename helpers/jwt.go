@@ -14,7 +14,6 @@ import (
 )
 
 type JWTClaims struct {
-	UserID    uint   `json:"user_id"`
 	Email     string `json:"email"`
 	Role      string `json:"role"`
 	TokenType string `json:"token_type"`
@@ -55,12 +54,11 @@ func generateToken(
 	now := time.Now()
 
 	claims := JWTClaims{
-		UserID:    user.ID,
 		Email:     user.Email,
 		Role:      user.Role,
 		TokenType: tokenType,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Subject:   strconv.FormatUint(uint64(user.ID), 10),
+			Subject:   user.PublicID,
 			ID:        hex.EncodeToString(randomBytes),
 			ExpiresAt: jwt.NewNumericDate(now.Add(duration)),
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -101,8 +99,7 @@ func ParseJWT(tokenString string) (*JWTClaims, error) {
 	}
 
 	// Validate required claims
-	if claims.UserID == 0 ||
-		claims.Subject == "" ||
+	if claims.Subject == "" ||
 		claims.ID == "" {
 		return nil, errors.New("invalid token claims")
 	}

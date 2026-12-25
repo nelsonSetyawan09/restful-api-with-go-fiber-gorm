@@ -63,7 +63,7 @@ func (r *UserRepository) FindAll(
 	users := make([]resp.UserResponse, 0)
 
 	err := query.
-		Select("id", "name", "email", "phone", "address", "role", "status", "created_at", "updated_at").
+		Select("public_id", "name", "email", "phone", "address", "role", "status", "created_at", "updated_at").
 		Limit(limit).
 		Offset(offset).
 		Find(&users).Error
@@ -100,7 +100,7 @@ func (r *UserRepository) FindResponseByID(
 	err := r.DB.WithContext(ctx).
 		Model(&entity.User{}).
 		Select(
-			"id",
+			"public_id",
 			"name",
 			"email",
 			"phone",
@@ -162,6 +162,25 @@ func (r *UserRepository) FindByEmail(
 
 	err := r.DB.WithContext(ctx).
 		Where("email = ?", email).
+		First(&user).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &user, nil
+}
+
+// Find user by public ID
+func (r *UserRepository) FindByPublicID(
+	ctx context.Context,
+	publicID string,
+) (*entity.User, error) {
+
+	var user entity.User
+
+	err := r.DB.WithContext(ctx).
+		Where("public_id = ?", publicID).
 		First(&user).Error
 
 	if err != nil {

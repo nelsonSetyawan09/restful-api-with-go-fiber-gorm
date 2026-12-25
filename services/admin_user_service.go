@@ -104,3 +104,18 @@ type ValidationError struct {
 func (e *ValidationError) Error() string {
 	return "Validation failed"
 }
+
+// ResolveUserID mengubah public ID menjadi ID internal.
+func (s *AdminUserService) ResolveUserID(ctx context.Context, publicID string) (uint, error) {
+	user, err := s.Repo.FindByPublicID(ctx, publicID)
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, apperrors.ErrUserNotFound
+	}
+
+	if err != nil {
+		return 0, err
+	}
+
+	return user.ID, nil
+}

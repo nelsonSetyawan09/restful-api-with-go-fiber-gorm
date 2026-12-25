@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	apperrors "go-fiber-gorm/errors"
 	"go-fiber-gorm/helpers"
 	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/models/req"
@@ -62,13 +63,13 @@ func (s *ProductService) GetAll(
 // GET PRODUCT BY ID
 func (s *ProductService) GetByID(
 	ctx context.Context,
-	productID uint,
+	publicID string,
 	userID *uint,
 ) (*entity.Product, error) {
 
-	product, err := s.ProductRepo.FindByID(
+	product, err := s.ProductRepo.FindByPublicID(
 		ctx,
-		productID,
+		publicID,
 		userID,
 	)
 
@@ -107,6 +108,8 @@ func (s *ProductService) Create(
 		}
 	}
 
+	request.Status = strings.ToLower(strings.TrimSpace(request.Status))
+
 	// Additional pointer validation
 	if request.Stock == nil {
 		return nil, &ValidationError{
@@ -124,6 +127,7 @@ func (s *ProductService) Create(
 		Price:       request.Price,
 		Stock:       *request.Stock,
 		ImageURL:    request.ImageURL,
+		Status:      request.Status,
 	}
 
 	// Save to database
@@ -137,15 +141,15 @@ func (s *ProductService) Create(
 // UPDATE PRODUCT
 func (s *ProductService) Update(
 	ctx context.Context,
-	productID uint,
+	publicID string,
 	userID uint,
 	request *req.ProductUpdateReq,
 ) (*entity.Product, error) {
 
 	// Check product ownership
-	product, err := s.ProductRepo.FindByID(
+	product, err := s.ProductRepo.FindByPublicID(
 		ctx,
-		productID,
+		publicID,
 		&userID,
 	)
 
@@ -176,6 +180,17 @@ func (s *ProductService) Update(
 			request.Description = nil
 		} else {
 			request.Description = &value
+		}
+	}
+
+	// Normalize status
+	if request.Status != nil {
+		value := strings.ToLower(strings.TrimSpace(*request.Status))
+
+		if value == "" {
+			request.Status = nil
+		} else {
+			request.Status = &value
 		}
 	}
 
@@ -218,6 +233,10 @@ func (s *ProductService) Update(
 		updates["image_url"] = *request.ImageURL
 	}
 
+	if request.Status != nil {
+		updates["status"] = *request.Status
+	}
+
 	// Check empty updates
 	if len(updates) == 0 {
 		return nil, ErrNoFieldsToUpdate
@@ -233,9 +252,9 @@ func (s *ProductService) Update(
 	}
 
 	// Retrieve updated product
-	return s.ProductRepo.FindByID(
+	return s.ProductRepo.FindByPublicID(
 		ctx,
-		productID,
+		publicID,
 		&userID,
 	)
 }
@@ -243,14 +262,14 @@ func (s *ProductService) Update(
 // DELETE PRODUCT
 func (s *ProductService) Delete(
 	ctx context.Context,
-	productID uint,
+	publicID string,
 	userID uint,
 ) error {
 
 	// Check product ownership
-	product, err := s.ProductRepo.FindByID(
+	product, err := s.ProductRepo.FindByPublicID(
 		ctx,
-		productID,
+		publicID,
 		&userID,
 	)
 
@@ -302,4 +321,19 @@ func (s *ProductService) GetByUser(
 		limit,
 		offset,
 	)
+}
+
+// ResolveUserID mengubah public ID menjadi ID internal.
+func (s *ProductService) ResolveUserID(ctx context.Context, publicID string) (uint, error) {
+	user, err := s.UserRepo.FindByPublicID(ctx, publicID)
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, apperrors.ErrUserNotFound
+	}
+
+	if err != nil {
+		return 0, err
+	}
+
+	return user.ID, nil
 }

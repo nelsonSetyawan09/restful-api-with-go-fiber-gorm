@@ -93,13 +93,26 @@ func (ctrl *AdminUserController) getAllByRole(
 func (ctrl *AdminUserController) FindByID(c fiber.Ctx) error {
 
 	// Parse user ID
-	userID, err := helpers.ParseID(c)
+	publicID, err := helpers.ParsePublicID(c, "id")
 
 	if err != nil {
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Message: err.Error(),
 			Status:  fiber.StatusBadRequest,
 		})
+	}
+
+	userID, err := ctrl.Service.ResolveUserID(c.Context(), publicID)
+
+	if errors.Is(err, apperrors.ErrUserNotFound) {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: err.Error(),
+			Status:  fiber.StatusNotFound,
+		})
+	}
+
+	if err != nil {
+		return helpers.SendInternalError(c, "Failed to retrieve user", err)
 	}
 
 	// Get user
@@ -127,13 +140,26 @@ func (ctrl *AdminUserController) FindByID(c fiber.Ctx) error {
 func (ctrl *AdminUserController) DeleteByID(c fiber.Ctx) error {
 
 	// Parse user ID
-	userID, err := helpers.ParseID(c)
+	publicID, err := helpers.ParsePublicID(c, "id")
 
 	if err != nil {
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Message: err.Error(),
 			Status:  fiber.StatusBadRequest,
 		})
+	}
+
+	userID, err := ctrl.Service.ResolveUserID(c.Context(), publicID)
+
+	if errors.Is(err, apperrors.ErrUserNotFound) {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: err.Error(),
+			Status:  fiber.StatusNotFound,
+		})
+	}
+
+	if err != nil {
+		return helpers.SendInternalError(c, "Failed to retrieve user", err)
 	}
 
 	// Get authenticated user ID

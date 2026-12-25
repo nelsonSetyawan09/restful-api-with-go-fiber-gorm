@@ -2,20 +2,17 @@ package helpers
 
 import (
 	"errors"
-	"strconv"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 )
 
-func ParseParamID(c fiber.Ctx, param string) (uint, error) {
-	id, err := strconv.ParseUint(c.Params(param), 10, 32)
-	if err != nil || id == 0 {
-		return 0, errors.New("invalid ID")
+// ParsePublicID membaca dan memvalidasi public ID dari URL.
+func ParsePublicID(c fiber.Ctx, param string) (string, error) {
+	id := strings.ToUpper(c.Params(param))
+	if len(id) != 10 {
+		return "", errors.New("invalid ID")
 	}
 
-	return uint(id), nil
-}
-
-func ParseID(c fiber.Ctx) (uint, error) {
-	return ParseParamID(c, "id")
+	return id, nil
 }

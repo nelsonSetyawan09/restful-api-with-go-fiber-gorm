@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"go-fiber-gorm/models"
 	"time"
 
 	"gorm.io/gorm"
@@ -21,7 +22,8 @@ func IsValidStatus(status string) bool {
 }
 
 type User struct {
-	ID        uint           `json:"id" gorm:"primaryKey"`
+	ID        uint           `json:"-" gorm:"primaryKey"`
+	PublicID  string         `gorm:"type:char(10);uniqueIndex;not null;<-:create" json:"id"`
 	Name      string         `json:"name" gorm:"type:varchar(255);not null"`
 	Email     string         `json:"email" gorm:"type:varchar(255);uniqueIndex;not null"`
 	Phone     string         `json:"phone" gorm:"type:varchar(20);uniqueIndex;not null"`
@@ -33,4 +35,9 @@ type User struct {
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
+}
+
+func (u *User) BeforeCreate(tx *gorm.DB) error {
+	u.PublicID = models.NewPublicID()
+	return nil
 }

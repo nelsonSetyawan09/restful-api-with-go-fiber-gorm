@@ -8,6 +8,7 @@ import (
 )
 
 func RunMigration(db *gorm.DB) error {
+
 	err := db.AutoMigrate(
 		&entity.User{},
 		&entity.Product{},

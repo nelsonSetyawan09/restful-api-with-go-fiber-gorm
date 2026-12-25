@@ -130,12 +130,12 @@ func (s *AuthService) RefreshToken(
 	// Parse and validate JWT
 	claims, err := helpers.ParseJWT(tokenString)
 
-	if err != nil || claims.TokenType != "refresh" || claims.UserID == 0 {
+	if err != nil || claims.TokenType != "refresh" {
 		return "", "", ErrInvalidRefreshToken
 	}
 
 	// Find user
-	user, err := s.Repo.FindByID(ctx, claims.UserID)
+	user, err := s.Repo.FindByPublicID(ctx, claims.Subject)
 
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", "", ErrInvalidRefreshToken
