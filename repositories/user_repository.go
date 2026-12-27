@@ -63,7 +63,10 @@ func (r *UserRepository) FindAll(
 	users := make([]resp.UserResponse, 0)
 
 	err := query.
-		Select("public_id", "name", "email", "phone", "address", "role", "status", "created_at", "updated_at").
+		Select(`public_id, name, email, phone, address, role, status, created_at, updated_at,
+		(SELECT COUNT(*) FROM products
+		 WHERE products.user_id = users.id
+		   AND products.deleted_at IS NULL) AS product_count`).
 		Limit(limit).
 		Offset(offset).
 		Find(&users).Error

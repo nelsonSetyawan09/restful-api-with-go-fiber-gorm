@@ -17,7 +17,7 @@ import (
 // Custom errors
 var (
 	ErrInvalidCredentials  = errors.New("invalid email or password")
-	ErrInvalidDateFilter   = errors.New("invalid date filter")
+	ErrInvalidDateFilter   = helpers.ErrInvalidDateFilter
 	ErrInvalidRefreshToken = errors.New("invalid or expired refresh token")
 )
 

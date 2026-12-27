@@ -59,6 +59,7 @@ func (r *ProductRepository) FindAll(
 	products := make([]entity.Product, 0)
 
 	err = query.
+		Preload("User", selectOwner).
 		Offset(offset).
 		Limit(limit).
 		Find(&products).Error
@@ -83,7 +84,10 @@ func (r *ProductRepository) FindByPublicID(
 
 	var product entity.Product
 
-	err := query.Where("public_id = ?", publicID).First(&product).Error
+	err := query.
+		Preload("User", selectOwner).
+		Where("public_id = ?", publicID).
+		First(&product).Error
 
 	if err != nil {
 		return nil, err
@@ -122,4 +126,56 @@ func (r *ProductRepository) Delete(
 
 	return r.DB.WithContext(ctx).
 		Delete(product).Error
+}
+
+// selectOwner hanya mengambil kolom pemilik yang dibutuhkan response.
+func selectOwner(db *gorm.DB) *gorm.DB {
+	return db.Select("id", "public_id", "name", "email")
+}
+
+// FindAllForAdmin mengambil product dari semua user,
+// diurutkan berdasarkan created_at lalu id.
+func (r *ProductRepository) FindAllForAdmin(
+	ctx context.Context,
+	ownerID *uint,
+	search string,
+	createdFrom string,
+	createdTo string,
+	sortOrder string,
+	limit int,
+	offset int,
+) ([]entity.Product, int64, error) {
+
+	query := r.DB.WithContext(ctx).Model(&entity.Product{})
+
+	if ownerID != nil {
+		query = query.Where("user_id = ?", *ownerID)
+	}
+
+	if search != "" {
+		query = query.Where("name LIKE ?", "%"+helpers.EscapeLike(search)+"%")
+	}
+
+	query, err := helpers.ApplyDateFilter(query, "created_at", createdFrom, createdTo)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	var total int64
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	// ORDER BY created_at, id (default desc)
+	query = helpers.ApplySorting(query, "created_at", sortOrder, ProductSort)
+
+	products := make([]entity.Product, 0)
+
+	err = query.
+		Preload("User", selectOwner).
+		Offset(offset).
+		Limit(limit).
+		Find(&products).Error
+
+	return products, total, err
 }
