@@ -347,6 +347,7 @@ func (s *ProductService) GetAllForAdmin(
 	createdFrom string,
 	createdTo string,
 	sortOrder string,
+	status string,
 	limit int,
 	offset int,
 ) ([]entity.Product, int64, error) {
@@ -358,6 +359,7 @@ func (s *ProductService) GetAllForAdmin(
 		createdFrom,
 		createdTo,
 		sortOrder,
+		status,
 		limit,
 		offset,
 	)

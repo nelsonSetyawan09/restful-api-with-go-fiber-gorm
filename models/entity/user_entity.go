@@ -13,7 +13,7 @@ const (
 	StatusPending  = "pending"
 )
 
-func IsValidStatus(status string) bool {
+func IsValidUserStatus(status string) bool {
 	switch status {
 	case StatusActive, StatusInactive, StatusPending:
 		return true

@@ -14,6 +14,14 @@ const (
 	ProductStatusSuspend  = "suspend"
 )
 
+func IsValidProductStatus(status string) bool {
+	switch status {
+	case ProductStatusActive, ProductStatusInactive, ProductStatusDraft, ProductStatusSuspend:
+		return true
+	}
+	return false
+}
+
 type Product struct {
 	ID          uint           `gorm:"primaryKey" json:"-"`
 	PublicID    string         `gorm:"type:char(10);uniqueIndex;not null;<-:create" json:"id"`
