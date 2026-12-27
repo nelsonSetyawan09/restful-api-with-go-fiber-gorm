@@ -64,5 +64,6 @@ func NewRoutes(r *fiber.App, db *gorm.DB) {
 	products.Patch("/:id", productController.Edit)
 	products.Delete("/:id", productController.Delete)
 	admin.Get("/users/:userId/products", productController.AdminShowByUser)
+	admin.Get("/products", productController.AdminShowAll)
 
 }

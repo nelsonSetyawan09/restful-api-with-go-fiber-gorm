@@ -135,7 +135,8 @@ func (s *ProductService) Create(
 		return nil, err
 	}
 
-	return &product, nil
+	// Muat ulang agar data pemilik (User) ikut terisi
+	return s.ProductRepo.FindByPublicID(ctx, product.PublicID, &userID)
 }
 
 // UPDATE PRODUCT
@@ -336,4 +337,28 @@ func (s *ProductService) ResolveUserID(ctx context.Context, publicID string) (ui
 	}
 
 	return user.ID, nil
+}
+
+// ADMIN: GET ALL PRODUCTS (opsional per user)
+func (s *ProductService) GetAllForAdmin(
+	ctx context.Context,
+	ownerID *uint,
+	search string,
+	createdFrom string,
+	createdTo string,
+	sortOrder string,
+	limit int,
+	offset int,
+) ([]entity.Product, int64, error) {
+
+	return s.ProductRepo.FindAllForAdmin(
+		ctx,
+		ownerID,
+		strings.TrimSpace(search),
+		createdFrom,
+		createdTo,
+		sortOrder,
+		limit,
+		offset,
+	)
 }

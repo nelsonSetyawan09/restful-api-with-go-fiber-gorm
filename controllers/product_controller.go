@@ -5,7 +5,9 @@ import (
 	apperrors "go-fiber-gorm/errors"
 	"go-fiber-gorm/helpers"
 	"go-fiber-gorm/models/req"
+	"go-fiber-gorm/models/resp"
 	"go-fiber-gorm/services"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -127,7 +129,7 @@ func (ctrl *ProductController) Show(c fiber.Ctx) error {
 	return helpers.SendResponse(c, helpers.APIResponse{
 		Message: "Products retrieved successfully",
 		Status:  fiber.StatusOK,
-		Data:    products,
+		Data:    resp.NewProductResponses(products),
 		Meta:    pagination,
 	})
 }
@@ -174,7 +176,7 @@ func (ctrl *ProductController) ShowByID(c fiber.Ctx) error {
 	return helpers.SendResponse(c, helpers.APIResponse{
 		Message: "Product retrieved successfully",
 		Status:  fiber.StatusOK,
-		Data:    product,
+		Data:    resp.NewProductResponse(product),
 	})
 }
 
@@ -212,7 +214,7 @@ func (ctrl *ProductController) Create(c fiber.Ctx) error {
 	return helpers.SendResponse(c, helpers.APIResponse{
 		Message: "Product created successfully",
 		Status:  fiber.StatusCreated,
-		Data:    product,
+		Data:    resp.NewProductResponse(product),
 	})
 }
 
@@ -260,7 +262,7 @@ func (ctrl *ProductController) Edit(c fiber.Ctx) error {
 	return helpers.SendResponse(c, helpers.APIResponse{
 		Message: "Product updated successfully",
 		Status:  fiber.StatusOK,
-		Data:    product,
+		Data:    resp.NewProductResponse(product),
 	})
 }
 
@@ -377,7 +379,66 @@ func (ctrl *ProductController) AdminShowByUser(c fiber.Ctx) error {
 	return helpers.SendResponse(c, helpers.APIResponse{
 		Message: "Products retrieved successfully",
 		Status:  fiber.StatusOK,
-		Data:    products,
+		Data:    resp.NewProductResponses(products),
+		Meta:    pagination,
+	})
+}
+
+// GET /api/admin/products
+// GET /api/admin/products?user_id=<public_id>
+func (ctrl *ProductController) AdminShowAll(c fiber.Ctx) error {
+
+	pagination, search, createdFrom, createdTo, _, sortOrder, err :=
+		getProductFilters(c)
+
+	if err != nil {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: err.Error(),
+			Status:  fiber.StatusBadRequest,
+		})
+	}
+
+	// Filter pemilik (opsional)
+	var ownerID *uint
+
+	if publicID := strings.TrimSpace(c.Query("user_id")); publicID != "" {
+		id, err := ctrl.Service.ResolveUserID(c.Context(), publicID)
+
+		if errors.Is(err, apperrors.ErrUserNotFound) {
+			return helpers.SendResponse(c, helpers.APIResponse{
+				Message: err.Error(),
+				Status:  fiber.StatusNotFound,
+			})
+		}
+
+		if err != nil {
+			return helpers.SendInternalError(c, "Failed to retrieve user", err)
+		}
+
+		ownerID = &id
+	}
+
+	products, total, err := ctrl.Service.GetAllForAdmin(
+		c.Context(),
+		ownerID,
+		search,
+		createdFrom,
+		createdTo,
+		sortOrder,
+		pagination.Limit,
+		pagination.GetOffset(),
+	)
+
+	if err != nil {
+		return handleProductError(c, err, "Failed to retrieve products")
+	}
+
+	pagination.SetTotal(total)
+
+	return helpers.SendResponse(c, helpers.APIResponse{
+		Message: "Products retrieved successfully",
+		Status:  fiber.StatusOK,
+		Data:    resp.NewProductResponses(products),
 		Meta:    pagination,
 	})
 }
