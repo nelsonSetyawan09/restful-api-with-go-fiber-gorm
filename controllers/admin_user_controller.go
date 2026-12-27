@@ -56,7 +56,7 @@ func (ctrl *AdminUserController) getAllByRole(
 	// Filter status (opsional)
 	status := strings.ToLower(strings.TrimSpace(c.Query("status")))
 
-	if status != "" && !entity.IsValidStatus(status) {
+	if status != "" && !entity.IsValidUserStatus(status) {
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Message: "status must be one of: active inactive pending",
 			Status:  fiber.StatusBadRequest,

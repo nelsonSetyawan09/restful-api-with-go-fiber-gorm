@@ -142,6 +142,7 @@ func (r *ProductRepository) FindAllForAdmin(
 	createdFrom string,
 	createdTo string,
 	sortOrder string,
+	status string,
 	limit int,
 	offset int,
 ) ([]entity.Product, int64, error) {
@@ -154,6 +155,11 @@ func (r *ProductRepository) FindAllForAdmin(
 
 	if search != "" {
 		query = query.Where("name LIKE ?", "%"+helpers.EscapeLike(search)+"%")
+	}
+
+	// Status
+	if status != "" {
+		query = query.Where("status = ?", status)
 	}
 
 	query, err := helpers.ApplyDateFilter(query, "created_at", createdFrom, createdTo)

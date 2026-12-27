@@ -4,6 +4,7 @@ import (
 	"errors"
 	apperrors "go-fiber-gorm/errors"
 	"go-fiber-gorm/helpers"
+	"go-fiber-gorm/models/entity"
 	"go-fiber-gorm/models/req"
 	"go-fiber-gorm/models/resp"
 	"go-fiber-gorm/services"
@@ -418,6 +419,16 @@ func (ctrl *ProductController) AdminShowAll(c fiber.Ctx) error {
 		ownerID = &id
 	}
 
+	// Filter status (opsional)
+	status := strings.ToLower(strings.TrimSpace(c.Query("status")))
+
+	if status != "" && !entity.IsValidProductStatus(status) {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: "status must be one of: active inactive draft suspend",
+			Status:  fiber.StatusBadRequest,
+		})
+	}
+
 	products, total, err := ctrl.Service.GetAllForAdmin(
 		c.Context(),
 		ownerID,
@@ -425,6 +436,7 @@ func (ctrl *ProductController) AdminShowAll(c fiber.Ctx) error {
 		createdFrom,
 		createdTo,
 		sortOrder,
+		status,
 		pagination.Limit,
 		pagination.GetOffset(),
 	)
