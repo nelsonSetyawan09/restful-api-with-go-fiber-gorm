@@ -50,6 +50,12 @@ func handleProductError(
 			Status:  fiber.StatusNotFound,
 		})
 
+	case errors.Is(err, services.ErrInvalidStatusTransition):
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: err.Error(),
+			Status:  fiber.StatusConflict,
+		})
+
 	case errors.Is(err, services.ErrNoFieldsToUpdate):
 		return helpers.SendResponse(c, helpers.APIResponse{
 			Message: err.Error(),
@@ -304,92 +310,11 @@ func (ctrl *ProductController) Delete(c fiber.Ctx) error {
 	})
 }
 
-// GET /api/admin/users/:userId/products
-func (ctrl *ProductController) AdminShowByUser(c fiber.Ctx) error {
-
-	_, role, ok := helpers.GetAuthInfo(c)
-
-	if !ok {
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "Unauthorized",
-			Status:  fiber.StatusUnauthorized,
-		})
-	}
-
-	if role != "admin" {
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "Forbidden",
-			Status:  fiber.StatusForbidden,
-		})
-	}
-
-	publicID, err := helpers.ParsePublicID(c, "userId")
-
-	if err != nil {
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: "Invalid user ID",
-			Status:  fiber.StatusBadRequest,
-		})
-	}
-
-	userID, err := ctrl.Service.ResolveUserID(c.Context(), publicID)
-
-	if errors.Is(err, apperrors.ErrUserNotFound) {
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: err.Error(),
-			Status:  fiber.StatusNotFound,
-		})
-	}
-
-	if err != nil {
-		return helpers.SendInternalError(c, "Failed to retrieve user", err)
-	}
-
-	pagination, search, createdFrom, createdTo, sortBy, sortOrder, err :=
-		getProductFilters(c)
-
-	if err != nil {
-		return helpers.SendResponse(c, helpers.APIResponse{
-			Message: err.Error(),
-			Status:  fiber.StatusBadRequest,
-		})
-	}
-
-	products, total, err := ctrl.Service.GetByUser(
-		c.Context(),
-		userID,
-		search,
-		createdFrom,
-		createdTo,
-		sortBy,
-		sortOrder,
-		pagination.Limit,
-		pagination.GetOffset(),
-	)
-
-	if err != nil {
-		return handleProductError(
-			c,
-			err,
-			"Failed to retrieve user products",
-		)
-	}
-
-	pagination.SetTotal(total)
-
-	return helpers.SendResponse(c, helpers.APIResponse{
-		Message: "Products retrieved successfully",
-		Status:  fiber.StatusOK,
-		Data:    resp.NewProductResponses(products),
-		Meta:    pagination,
-	})
-}
-
 // GET /api/admin/products
 // GET /api/admin/products?user_id=<public_id>
 func (ctrl *ProductController) AdminShowAll(c fiber.Ctx) error {
 
-	pagination, search, createdFrom, createdTo, _, sortOrder, err :=
+	pagination, search, createdFrom, createdTo, sortBy, sortOrder, err :=
 		getProductFilters(c)
 
 	if err != nil {
@@ -435,6 +360,7 @@ func (ctrl *ProductController) AdminShowAll(c fiber.Ctx) error {
 		search,
 		createdFrom,
 		createdTo,
+		sortBy,
 		sortOrder,
 		status,
 		pagination.Limit,
@@ -452,5 +378,35 @@ func (ctrl *ProductController) AdminShowAll(c fiber.Ctx) error {
 		Status:  fiber.StatusOK,
 		Data:    resp.NewProductResponses(products),
 		Meta:    pagination,
+	})
+}
+
+// PATCH /api/admin/products/:id/status
+func (ctrl *ProductController) AdminUpdateStatus(c fiber.Ctx) error {
+	id, err := helpers.ParsePublicID(c, "id")
+	if err != nil {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: "Invalid product ID",
+			Status:  fiber.StatusBadRequest,
+		})
+	}
+
+	request := new(req.ProductStatusUpdateReq)
+	if err := c.Bind().Body(request); err != nil {
+		return helpers.SendResponse(c, helpers.APIResponse{
+			Message: "Invalid request body",
+			Status:  fiber.StatusBadRequest,
+		})
+	}
+
+	product, err := ctrl.Service.UpdateStatus(c.Context(), id, request)
+	if err != nil {
+		return handleProductError(c, err, "Failed to update product status")
+	}
+
+	return helpers.SendResponse(c, helpers.APIResponse{
+		Message: "Product status updated successfully",
+		Status:  fiber.StatusOK,
+		Data:    resp.NewProductResponse(product),
 	})
 }

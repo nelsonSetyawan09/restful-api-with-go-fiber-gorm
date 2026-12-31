@@ -141,6 +141,7 @@ func (r *ProductRepository) FindAllForAdmin(
 	search string,
 	createdFrom string,
 	createdTo string,
+	sortBy string,
 	sortOrder string,
 	status string,
 	limit int,
@@ -160,6 +161,7 @@ func (r *ProductRepository) FindAllForAdmin(
 	// Status
 	if status != "" {
 		query = query.Where("status = ?", status)
+
 	}
 
 	query, err := helpers.ApplyDateFilter(query, "created_at", createdFrom, createdTo)
@@ -173,7 +175,7 @@ func (r *ProductRepository) FindAllForAdmin(
 	}
 
 	// ORDER BY created_at, id (default desc)
-	query = helpers.ApplySorting(query, "created_at", sortOrder, ProductSort)
+	query = helpers.ApplySorting(query, sortBy, sortOrder, ProductSort)
 
 	products := make([]entity.Product, 0)
 

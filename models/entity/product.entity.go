@@ -22,6 +22,18 @@ func IsValidProductStatus(status string) bool {
 	return false
 }
 
+// Transisi status yang boleh dilakukan admin: asal -> tujuan
+var adminStatusTransitions = map[string]string{
+	ProductStatusActive:   ProductStatusSuspend,
+	ProductStatusInactive: ProductStatusSuspend,
+	ProductStatusSuspend:  ProductStatusDraft,
+}
+
+func CanAdminChangeProductStatus(from, to string) bool {
+	next, ok := adminStatusTransitions[from]
+	return ok && next == to
+}
+
 type Product struct {
 	ID          uint           `gorm:"primaryKey" json:"-"`
 	PublicID    string         `gorm:"type:char(10);uniqueIndex;not null;<-:create" json:"id"`

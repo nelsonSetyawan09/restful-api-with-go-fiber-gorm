@@ -50,6 +50,8 @@ func NewRoutes(r *fiber.App, db *gorm.DB) {
 	admin.Patch("/profile", profileController.Update)
 	admin.Patch("/users/:id<any>", profileController.UpdateByID)    // admin can edit user or admin by ID
 	admin.Delete("/users/:id<any>", adminUserController.DeleteByID) // admin can delete user or admin by ID
+	admin.Get("/products", productController.AdminShowAll)
+	admin.Patch("/products/:id/status", productController.AdminUpdateStatus)
 
 	// User Routes (Protected)
 	users := protected.Group("/user")
@@ -63,7 +65,5 @@ func NewRoutes(r *fiber.App, db *gorm.DB) {
 	products.Post("/", productController.Create)
 	products.Patch("/:id", productController.Edit)
 	products.Delete("/:id", productController.Delete)
-	admin.Get("/users/:userId/products", productController.AdminShowByUser)
-	admin.Get("/products", productController.AdminShowAll)
 
 }

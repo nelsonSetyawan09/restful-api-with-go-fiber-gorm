@@ -9,6 +9,11 @@ import (
 	"gorm.io/gorm"
 )
 
+const userResponseColumns = `public_id, name, email, phone, address, role, status, created_at, updated_at,
+	(SELECT COUNT(*) FROM products
+	 WHERE products.user_id = users.id
+	   AND products.deleted_at IS NULL) AS product_count`
+
 type UserRepository struct {
 	DB *gorm.DB
 }
@@ -63,10 +68,7 @@ func (r *UserRepository) FindAll(
 	users := make([]resp.UserResponse, 0)
 
 	err := query.
-		Select(`public_id, name, email, phone, address, role, status, created_at, updated_at,
-		(SELECT COUNT(*) FROM products
-		 WHERE products.user_id = users.id
-		   AND products.deleted_at IS NULL) AS product_count`).
+		Select(userResponseColumns).
 		Limit(limit).
 		Offset(offset).
 		Find(&users).Error
@@ -102,17 +104,7 @@ func (r *UserRepository) FindResponseByID(
 
 	err := r.DB.WithContext(ctx).
 		Model(&entity.User{}).
-		Select(
-			"public_id",
-			"name",
-			"email",
-			"phone",
-			"address",
-			"role",
-			"status",
-			"created_at",
-			"updated_at",
-		).
+		Select(userResponseColumns).
 		First(&user, userID).Error
 
 	if err != nil {
