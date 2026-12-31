@@ -17,3 +17,7 @@ type ProductUpdateReq struct {
 	ImageURL    *[]string `json:"image_url" validate:"omitempty,dive,url"`
 	Status      *string   `json:"status" validate:"omitempty,oneof=active inactive draft suspend"`
 }
+
+type ProductStatusUpdateReq struct {
+	Status string `json:"status" validate:"required,oneof=suspend draft"`
+}

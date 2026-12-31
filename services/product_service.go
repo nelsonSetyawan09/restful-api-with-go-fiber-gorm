@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	apperrors "go-fiber-gorm/errors"
 	"go-fiber-gorm/helpers"
 	"go-fiber-gorm/models/entity"
@@ -14,8 +15,9 @@ import (
 )
 
 var (
-	ErrProductNotFound        = errors.New("Product not found")
-	ErrUserNotFoundForProduct = errors.New("User not found")
+	ErrProductNotFound         = errors.New("Product not found")
+	ErrUserNotFoundForProduct  = errors.New("User not found")
+	ErrInvalidStatusTransition = errors.New("Invalid status transition")
 )
 
 type ProductService struct {
@@ -286,44 +288,6 @@ func (s *ProductService) Delete(
 	return s.ProductRepo.Delete(ctx, product)
 }
 
-// ADMIN: GET PRODUCTS BY USER
-func (s *ProductService) GetByUser(
-	ctx context.Context,
-	targetUserID uint,
-	search string,
-	createdFrom string,
-	createdTo string,
-	sortBy string,
-	sortOrder string,
-	limit int,
-	offset int,
-) ([]entity.Product, int64, error) {
-
-	// Check user exists
-	_, err := s.UserRepo.FindByID(ctx, targetUserID)
-
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, 0, ErrUserNotFoundForProduct
-	}
-
-	if err != nil {
-		return nil, 0, err
-	}
-
-	// Retrieve products
-	return s.GetAll(
-		ctx,
-		targetUserID,
-		search,
-		createdFrom,
-		createdTo,
-		sortBy,
-		sortOrder,
-		limit,
-		offset,
-	)
-}
-
 // ResolveUserID mengubah public ID menjadi ID internal.
 func (s *ProductService) ResolveUserID(ctx context.Context, publicID string) (uint, error) {
 	user, err := s.UserRepo.FindByPublicID(ctx, publicID)
@@ -346,6 +310,7 @@ func (s *ProductService) GetAllForAdmin(
 	search string,
 	createdFrom string,
 	createdTo string,
+	sortBy string,
 	sortOrder string,
 	status string,
 	limit int,
@@ -358,9 +323,45 @@ func (s *ProductService) GetAllForAdmin(
 		strings.TrimSpace(search),
 		createdFrom,
 		createdTo,
+		sortBy,
 		sortOrder,
 		status,
 		limit,
 		offset,
 	)
+}
+
+// ADMIN: UPDATE STATUS PRODUCT
+func (s *ProductService) UpdateStatus(
+	ctx context.Context,
+	publicID string,
+	request *req.ProductStatusUpdateReq,
+) (*entity.Product, error) {
+	request.Status = strings.ToLower(strings.TrimSpace(request.Status))
+
+	if messages := helpers.ValidateRequest(request); messages != nil {
+		return nil, &ValidationError{Errors: messages}
+	}
+
+	// nil = tanpa filter pemilik
+	product, err := s.ProductRepo.FindByPublicID(ctx, publicID, nil)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrProductNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	if !entity.CanAdminChangeProductStatus(product.Status, request.Status) {
+		return nil, fmt.Errorf("%w: cannot change from %s to %s",
+			ErrInvalidStatusTransition, product.Status, request.Status)
+	}
+
+	if err := s.ProductRepo.Update(ctx, product, map[string]interface{}{
+		"status": request.Status,
+	}); err != nil {
+		return nil, err
+	}
+
+	return s.ProductRepo.FindByPublicID(ctx, publicID, nil)
 }
